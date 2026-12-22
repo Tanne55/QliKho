@@ -62,6 +62,17 @@ Các lệnh chạy trong thư mục gốc của dự án (chỗ có file `artisa
 
 Đăng ký mới (`/register`) mặc định là Nhân viên kho. Không đủ quyền → trang `errors/403`.
 
+## Đóng gói bài nộp
+
+Điền `ma_nhom`, `ma_lop` trong `docs/report/hqtcsdl/thong-tin-nhom.json`, commit mọi thay đổi, rồi chạy trong thư mục gốc:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\dong_goi.ps1
+```
+
+Script tạo `<Mã nhóm>_<Mã lớp>_CodeUngDung.zip` và `_DoiTuongCSDL.sql` trong `nop/` (muốn thư mục khác thì ghi thêm
+đường dẫn ở cuối lệnh), rồi báo tệp nào trong 5 tệp nộp còn thiếu và cách tạo.
+
 ## Tài liệu
 
 - [docs/MODULES.md](docs/MODULES.md): mô tả 5 module (luồng xử lý, file liên quan, ma trận quyền, danh sách route).
