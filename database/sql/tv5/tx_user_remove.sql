@@ -15,6 +15,10 @@ BEGIN
     BEGIN TRY
         BEGIN TRAN;
 
+        -- Khóa tài khoản đến COMMIT: hai admin cùng xóa thì người sau nhận thông báo, không ghi nhật ký hai lần
+        IF NOT EXISTS (SELECT 1 FROM dbo.users WITH (UPDLOCK, HOLDLOCK) WHERE id = @user_id)
+            THROW 50000, N'Tài khoản không tồn tại', 1;
+
         -- Đã có phiếu (lập hoặc duyệt) thì chỉ khóa, giữ lịch sử kho
         IF EXISTS (SELECT 1 FROM dbo.ImportReceipts WHERE FK_CreatedBy = @user_id OR FK_ApprovedBy = @user_id)
             OR EXISTS (SELECT 1 FROM dbo.ExportReceipts WHERE FK_CreatedBy = @user_id OR FK_ApprovedBy = @user_id)

@@ -57,7 +57,7 @@ class StockController extends Controller
     public function adjust(Request $request, Product $product)
     {
         $data = $request->validate([
-            'Quantity' => 'required|integer',
+            'Quantity' => 'required|integer|min:-2147483648|max:2147483647', // phạm vi INT của SQL Server
             'Reason' => 'required|string|max:255',
         ]);
 

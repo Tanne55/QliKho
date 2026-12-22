@@ -98,6 +98,7 @@ class Tv1ProductObjectsTest extends TestCase
         $this->assertBusinessError('Giá không được âm', fn () => $this->save(null, ['import_price' => -1, 'category_id' => $category->Id]));
         $this->assertBusinessError('Giá không được âm', fn () => $this->save(null, ['sale_price' => -1, 'category_id' => $category->Id]));
         $this->assertBusinessError('Danh mục không tồn tại', fn () => $this->save(null, ['category_id' => $category->Id + 1]));
+        $this->assertBusinessError('Sản phẩm không tồn tại', fn () => $this->save(999999, ['category_id' => $category->Id]));
         $this->assertSame(0, Product::count());
     }
 

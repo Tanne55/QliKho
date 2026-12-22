@@ -20,7 +20,7 @@
             @forelse ($logs as $row)
             <tr>
                 <td class="text-nowrap">{{ $row->CreatedAt?->format('d/m/Y H:i:s') }}</td>
-                <td>{{ $row->actor?->name }}</td>
+                <td>{{ $row->actor?->name ?? ($row->FK_Actor ? "#{$row->FK_Actor}" : '') }}</td>
                 <td>{{ $row->Action }}</td>
                 <td>{{ $row->TableName }}</td>
                 <td>{{ $row->RecordId }}</td>

@@ -49,6 +49,9 @@ BEGIN
             UpdatedAt = SYSDATETIME()
         WHERE Id = @id;
 
+        IF @@ROWCOUNT = 0
+            THROW 50000, N'Sản phẩm không tồn tại', 1;
+
         SET @product_id = @id;
     END
 END

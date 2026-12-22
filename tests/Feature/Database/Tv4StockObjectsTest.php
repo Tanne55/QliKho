@@ -72,6 +72,8 @@ class Tv4StockObjectsTest extends TestCase
         $this->assertReportRow([0, 10, 3, 7, 14000], Procedure::select('sp_report_import_export', ['2026-12-01', '2026-12-05', null])[0]);
         // from sau to (chỉ truyền to trên web): tồn đầu = tồn cuối tại to
         $this->assertReportRow([10, 0, 0, 10, 20000], Procedure::select('sp_report_import_export', ['2026-12-20', '2026-12-04', null])[0]);
+        // Ngày lớn nhất của kiểu DATE
+        $this->assertReportRow([10, 0, 3, 7, 14000], Procedure::select('sp_report_import_export', ['2026-12-03', '9999-12-31', null])[0]);
         // Chưa phát sinh đến to thì không có dòng
         $this->assertSame([], Procedure::select('sp_report_import_export', ['2026-11-01', '2026-11-30', null]));
 
@@ -112,6 +114,27 @@ class Tv4StockObjectsTest extends TestCase
         $this->assertSame(9, $this->product->fresh()->Quantity);
     }
 
+    public function test_date_range_with_only_to() : void
+    {
+        Carbon::setTestNow('2026-12-22 10:00:00');
+        $this->receive(10, '2026-10-05');
+        $this->receive(5, '2026-11-10');
+        $this->ship(3, '2026-11-20');
+        $this->actingAs($this->manager);
+
+        // from mặc định là đầu tháng của to, không phải đầu tháng này
+        $response = $this->get("/reports/stock-card?product_id={$this->product->Id}&to=2026-11-15")->assertOk()->assertSessionHasNoErrors();
+        $this->assertSame(['2026-11-01', '2026-11-15'], [$response->viewData('from'), $response->viewData('to')]);
+        $this->assertSame(10, $response->viewData('opening'));
+        $this->assertEquals(15, $response->viewData('totals')['Closing']);
+
+        $response = $this->get('/reports/import-export?to=2026-11-15')->assertOk();
+        $this->assertReportRow([10, 5, 0, 15, 30000], $response->viewData('rows')[0]);
+
+        $response = $this->get('/reports/import-export')->assertOk();
+        $this->assertSame(['2026-12-01', '2026-12-22'], [$response->viewData('from'), $response->viewData('to')]);
+    }
+
     public function test_view_monthly() : void
     {
         Carbon::setTestNow('2026-12-22 10:00:00');
@@ -119,8 +142,9 @@ class Tv4StockObjectsTest extends TestCase
         $this->receive(4, '2026-10-31');
         // Phiếu nháp không tính
         $this->service->saveImport($this->importData(100, '2026-12-02'), $this->staff);
-        // Kiểm kê không tính vào số lượng nhập/xuất (ngày theo SQL Server)
+        // Kiểm kê không tính vào số lượng nhập/xuất. Procedure ghi ngày thật của SQL Server, đưa về tháng đang xét
         $this->adjust(1);
+        StockMovement::where('Type', StockMovement::ADJUST)->update(['MovementDate' => '2026-12-10']);
 
         $row = DB::table('vw_monthly_import_export')->where('Month', '2026-12')->sole();
         $this->assertEquals(10, $row->ImportQuantity);
@@ -128,6 +152,8 @@ class Tv4StockObjectsTest extends TestCase
         $this->assertEquals(20000, $row->ImportValue);
         $this->assertEquals(ExportReceipt::where('Status', 'approved')->sum('TotalAmount'), $row->ExportValue);
         $this->assertSame(0, DB::table('vw_monthly_import_export')->where('Month', '2026-11')->count());
+        $this->assertEquals(14, DB::table('vw_monthly_import_export')->sum('ImportQuantity'));
+        $this->assertEquals(3, DB::table('vw_monthly_import_export')->sum('ExportQuantity'));
 
         $monthly = $this->actingAs($this->manager)->get('/')->assertOk()->viewData('monthly');
         $this->assertSame(['07/2026', '08/2026', '09/2026', '10/2026', '11/2026', '12/2026'], array_column($monthly, 'Month'));
@@ -192,6 +218,11 @@ class Tv4StockObjectsTest extends TestCase
         $this->assertSame(5, $this->product->fresh()->Quantity);
 
         $this->post($url, ['Quantity' => '', 'Reason' => str_repeat('a', 256)])->assertSessionHasErrors(['Quantity', 'Reason']);
+        // Ngoài phạm vi INT của SQL Server
+        foreach (['2147483648', '-2147483649'] as $quantity) {
+            $this->post($url, ['Quantity' => $quantity, 'Reason' => 'Gõ nhầm'])->assertSessionHasErrors('Quantity');
+        }
+        $this->post($url, ['Quantity' => '-2147483648', 'Reason' => 'Sai'])->assertSessionHas('error', 'Tồn kho không được âm');
 
         $this->actingAs($this->staff)->post($url, ['Quantity' => 9, 'Reason' => 'x'])->assertForbidden();
         $this->assertBusinessError('Bạn không có quyền kiểm kê', fn () => $this->adjust(9, $this->staff));
@@ -229,7 +260,7 @@ class Tv4StockObjectsTest extends TestCase
         $this->assertTrue($low->isLowStock());
         $this->assertFalse($ok->isLowStock());
 
-        $lowStock = $this->actingAs($this->staff)->get('/')->assertOk()->viewData('lowStock');
+        $lowStock = $this->actingAs($this->staff)->get('/')->assertOk()->assertSee('Sản phẩm hết hoặc sắp hết hàng')->viewData('lowStock');
         $this->assertSame([$this->product->Code, $low->Code], $lowStock->pluck('Code')->all());
 
         $this->get("/products/{$this->product->Id}")->assertOk()->assertSee('Sắp hết hàng');

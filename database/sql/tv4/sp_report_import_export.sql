@@ -6,7 +6,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    -- from sau to (web chỉ truyền to, from mặc định đầu tháng này): kỳ rỗng, tồn đầu = tồn cuối tại to
+    -- from sau to: kỳ rỗng, tồn đầu = tồn cuối tại to
     IF @from > @to
         SET @from = DATEADD(day, 1, @to);
 
@@ -18,8 +18,8 @@ BEGIN
         dbo.fn_opening_stock(p.Id, @from) AS Opening,
         SUM(CASE WHEN m.MovementDate >= @from AND m.Quantity > 0 THEN m.Quantity ELSE 0 END) AS QtyIn,
         SUM(CASE WHEN m.MovementDate >= @from AND m.Quantity < 0 THEN -m.Quantity ELSE 0 END) AS QtyOut,
-        dbo.fn_opening_stock(p.Id, DATEADD(day, 1, @to)) AS Closing,
-        dbo.fn_opening_stock(p.Id, DATEADD(day, 1, @to)) * p.ImportPrice AS ClosingValue
+        SUM(m.Quantity) AS Closing,         -- WHERE đã lấy mọi thẻ kho đến hết @to
+        SUM(m.Quantity) * p.ImportPrice AS ClosingValue
     FROM dbo.StockMovements m
     JOIN dbo.Products p ON p.Id = m.FK_Product
     JOIN dbo.Categories c ON c.Id = p.FK_Category

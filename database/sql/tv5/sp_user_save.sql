@@ -46,6 +46,9 @@ BEGIN
             updated_at = SYSDATETIME()
         WHERE id = @id;
 
+        IF @@ROWCOUNT = 0
+            THROW 50000, N'Tài khoản không tồn tại', 1;
+
         SET @user_id = @id;
     END
 END

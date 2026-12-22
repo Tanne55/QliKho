@@ -81,6 +81,9 @@ class DbSecurity
         return $statements;
     }
 
+    /**
+     * Chỉ cấp thêm, không thu hồi: bỏ một quyền khỏi MATRIX thì phải chạy drop() rồi apply().
+     */
     public static function apply() : void
     {
         self::run(self::statements());

@@ -89,7 +89,7 @@
 
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header"><b class="text-danger">Sản phẩm dưới tồn tối thiểu</b> <a href="{{ route('stocks.index', ['low' => 1]) }}" class="float-end">Xem tất cả</a></div>
+            <div class="card-header"><b class="text-danger">Sản phẩm hết hoặc sắp hết hàng</b> <a href="{{ route('stocks.index', ['low' => 1]) }}" class="float-end">Xem tất cả</a></div>
             <div class="card-body">
                 <table class="table table-bordered table-sm">
                     <tr>
@@ -106,7 +106,7 @@
                         <td class="text-end">{{ $row->MinStock }}</td>
                     </tr>
                     @empty
-                    <tr><td colspan="4" class="text-center">Không có sản phẩm nào sắp hết</td></tr>
+                    <tr><td colspan="4" class="text-center">Không có sản phẩm nào hết hoặc sắp hết hàng</td></tr>
                     @endforelse
                 </table>
             </div>

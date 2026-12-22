@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Services\StockService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -175,7 +176,7 @@ class ReportController extends Controller
     }
 
     /**
-     * ?from=&to= mặc định là từ đầu tháng đến hôm nay.
+     * ?from=&to= : to mặc định là hôm nay, from mặc định là đầu tháng của to.
      */
     private function dateRange(Request $request) : array
     {
@@ -185,10 +186,9 @@ class ReportController extends Controller
             'category_id' => 'nullable|exists:Categories,Id',
         ]);
 
-        return [
-            $request->input('from') ?: now()->startOfMonth()->toDateString(),
-            $request->input('to') ?: now()->toDateString(),
-        ];
+        $to = $request->input('to') ?: now()->toDateString();
+
+        return [$request->input('from') ?: Carbon::parse($to)->startOfMonth()->toDateString(), $to];
     }
 
     /**

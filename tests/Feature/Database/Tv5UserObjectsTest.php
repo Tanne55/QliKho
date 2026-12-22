@@ -77,6 +77,10 @@ class Tv5UserObjectsTest extends TestCase
         $this->assertBusinessError('Bạn không có quyền quản lý người dùng', fn () => $this->save($this->manager, $this->staff));
         $this->assertBusinessError("Email {$this->manager->email} đã được sử dụng", fn () => $this->save($this->admin, $this->staff, ['email' => $this->manager->email]));
 
+        $gone = User::factory()->role(Role::STAFF)->create();
+        User::whereKey($gone->id)->delete();
+        $this->assertBusinessError('Tài khoản không tồn tại', fn () => $this->save($this->admin, $gone));
+
         $id = $this->save($this->admin, null, ['name' => 'Nguyễn Văn Ánh', 'email' => 'anh@example.com', 'password' => 'hash-moi']);
         $this->assertGreaterThan(0, $id);
         $user = User::findOrFail($id);
@@ -193,6 +197,11 @@ class Tv5UserObjectsTest extends TestCase
         $this->assertBusinessError('Bạn không có quyền quản lý người dùng', fn () => $this->remove($this->staff, $this->manager));
         $this->assertBusinessError('Không thể xóa chính mình', fn () => $this->remove($this->admin, $this->admin));
         $this->assertSame(3, User::count());
+
+        // Tài khoản vừa bị admin khác xóa
+        $this->remove($this->staff, $this->admin);
+        $this->assertBusinessError('Tài khoản không tồn tại', fn () => $this->remove($this->staff, $this->admin));
+        $this->assertSame(1, AuditLog::where('Action', 'deleted')->count());
     }
 
     public function test_web_user_store_and_update() : void
@@ -261,6 +270,13 @@ class Tv5UserObjectsTest extends TestCase
         $this->staff->update(['IsActive' => false]);
 
         $this->actingAs($this->admin)->get('/audit-logs')->assertOk()->assertSee('locked')->assertSee($this->admin->name);
+
+        // Người thực hiện đã bị xóa: còn hiện được mã
+        AuditLog::query()->update(['FK_Actor' => 987654]);
+        $this->get('/audit-logs')->assertOk()->assertSee('#987654');
+        // Không rõ người thực hiện (sửa thẳng trong SSMS)
+        AuditLog::query()->update(['FK_Actor' => null]);
+        $this->get('/audit-logs')->assertOk()->assertDontSee('<td>#', false);
     }
 
     private function save(User $actor, ?User $target, array $changes = []) : int

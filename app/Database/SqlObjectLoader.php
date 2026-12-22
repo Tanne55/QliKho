@@ -22,10 +22,6 @@ class SqlObjectLoader
 
     const ORDER = ["FUNCTION", "VIEW", "PROCEDURE", "TRIGGER"];
 
-    public function __construct(private ?string $connection = null)
-    {
-    }
-
     public static function typeOf(string $name) : string
     {
         foreach (self::PREFIXES as $prefix => $type) {
@@ -47,7 +43,7 @@ class SqlObjectLoader
         foreach ($files as $path) {
             // Bỏ BOM, nếu không SQL Server báo lỗi cú pháp
             $sql = preg_replace('/^\xEF\xBB\xBF/', "", File::get($path));
-            DB::connection($this->connection)->unprepared($sql);
+            DB::unprepared($sql);
         }
 
         return array_map(fn ($path) => basename($path, ".sql"), $files);
@@ -57,7 +53,7 @@ class SqlObjectLoader
     {
         foreach (array_reverse(self::orderedFiles($dir)) as $path) {
             $name = basename($path, ".sql");
-            DB::connection($this->connection)->unprepared("DROP " . self::typeOf($name) . " IF EXISTS dbo.{$name}");
+            DB::unprepared("DROP " . self::typeOf($name) . " IF EXISTS dbo.{$name}");
         }
     }
 
