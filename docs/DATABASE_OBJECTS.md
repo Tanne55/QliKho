@@ -160,6 +160,10 @@ SQL Server không chặn được:
 - **Truyền mã của người khác.** Có 4 database user cho 4 mức quyền, không phải mỗi người một user. Procedure nhận mã
   người dùng qua tham số (`@user_id`, `@actor_id`, `@approver_id`) và tin giá trị ứng dụng truyền vào. Ai chạy được lệnh dưới
   `qlkho_manager` có thể duyệt phiếu bằng mã của admin; dưới `qlkho_staff` có thể truyền mã của quản lý để sửa phiếu của người khác.
+- **Nhân viên tự tính lại số liệu báo cáo.** SQL Server chỉ chặn gọi `sp_report_import_export` và `fn_opening_stock`. Nhân viên có quyền
+  `SELECT` trên `StockMovements` (trang thẻ kho từng sản phẩm cần) nên vẫn tự tính lại được.
+- **Tài khoản bị khóa sửa phiếu nháp của chính mình.** Gọi thẳng `sp_import_save`, `sp_export_save` hoặc `sp_receipt_delete_draft` thì
+  người lập vẫn sửa, xóa được phiếu nháp của mình dù đã bị khóa. Trên web, tài khoản bị khóa bị đăng xuất ở request kế tiếp.
 - **Bảng `users` theo từng dòng.** `qlkho_guest` phải đọc được `users.password` (dạng băm) để đăng nhập, nên mọi vai trò đều đọc được.
   `qlkho_staff` có `UPDATE (password)` để tự đổi mật khẩu, và quyền theo cột áp dụng cho mọi dòng, kể cả dòng của admin.
   Tương tự, `qlkho_guest` (và mọi vai trò) đọc và ghi được `remember_token` của mọi dòng, vì chức năng "Ghi nhớ đăng nhập" cần cột này.

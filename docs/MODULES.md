@@ -93,7 +93,7 @@ Cung cấp giao diện quản trị (navbar + nội dung) theo đúng mẫu proj
 1. Người dùng mở một URL, ví dụ `/imports`. [routes/web.php](../routes/web.php) gọi `ImportReceiptController@index`.
 2. Controller lấy dữ liệu (lọc theo query string `?search=&status=&from=&to=`, `paginate(10)->withQueryString()`) rồi `return view('imports.index', [...])`.
 3. View kế thừa [layouts/master.blade.php](../resources/views/layouts/master.blade.php):
-   - navbar: các mục Báo cáo / Người dùng chỉ hiện khi `auth()->user()->hasRole(...)`;
+   - navbar: các mục Báo cáo / Người dùng / Nhật ký chỉ hiện khi `auth()->user()->hasRole(...)`;
    - dropdown tên người dùng + vai trò, Đổi mật khẩu, nút Đăng xuất (form POST có `@csrf`);
    - khối thông báo `session('success')`, `session('error')` và danh sách `$errors`.
 4. Bấm **Thêm / Sửa** → trang `create` / `edit` với form `method="post"` (sửa dùng `@method('PUT')`). Bấm **Xóa** → form `@method('DELETE')` ngay trong dòng của bảng.
@@ -271,7 +271,7 @@ Quản lý biến động hàng hóa qua 2 loại phiếu, theo quy trình **l�
 - **`Products.Quantity`:** tồn hiện tại.
 - **`StockMovements` (thẻ kho):** `Type` (`import` / `export` / `adjust`), `RefType` / `RefId` / `RefCode` (phiếu gốc), `Quantity` (+ tăng, − giảm), `BalanceAfter`, `MovementDate`.
 
-![ERD phiếu](report/img/erd_phieu.png)
+![ERD](report/hqtcsdl/img/erd.png)
 
 ### Trạng thái phiếu
 
