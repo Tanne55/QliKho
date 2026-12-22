@@ -6,8 +6,8 @@ use App\Models\Customer;
 use App\Models\ExportReceipt;
 use App\Models\ImportReceipt;
 use App\Models\Product;
-use App\Models\StockMovement;
 use App\Models\Supplier;
+use App\Models\Views\ProductListItem;
 use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
 
@@ -28,7 +28,7 @@ class DashboardController extends Controller
             'Exports' => ExportReceipt::where('Status', StockService::DRAFT)->count(),
         ];
 
-        $lowStock = Product::whereColumn('MinStock', '>', 'Quantity')->orderBy('Quantity')->limit(10)->get();
+        $lowStock = ProductListItem::where('StockStatus', '<>', 'ok')->orderBy('Quantity')->limit(10)->get();
 
         $stockByCategory = DB::table('Categories')
             ->join('Products', 'Products.FK_Category', '=', 'Categories.Id')
@@ -65,31 +65,20 @@ class DashboardController extends Controller
      */
     private function monthly() : array
     {
-        $from = now()->startOfMonth()->subMonths(5)->toDateString();
-
-        // SQL Server: CONVERT(char(7), date, 126) = 'yyyy-mm'; GROUP BY không dùng được alias nên lặp lại biểu thức
-        $month = fn (string $column) => "CONVERT(char(7), $column, 126)";
-
-        $importValue = ImportReceipt::where('Status', StockService::APPROVED)->where('ReceiptDate', '>=', $from)
-            ->selectRaw("{$month('ReceiptDate')} as Month, SUM(TotalAmount) as Total")
-            ->groupByRaw($month('ReceiptDate'))->pluck('Total', 'Month');
-        $exportValue = ExportReceipt::where('Status', StockService::APPROVED)->where('ReceiptDate', '>=', $from)
-            ->selectRaw("{$month('ReceiptDate')} as Month, SUM(TotalAmount) as Total")
-            ->groupByRaw($month('ReceiptDate'))->pluck('Total', 'Month');
-        $quantity = StockMovement::where('MovementDate', '>=', $from)
-            ->selectRaw("{$month('MovementDate')} as Month, Type, SUM(ABS(Quantity)) as Total")
-            ->groupByRaw("{$month('MovementDate')}, Type")->get();
+        $from = now()->startOfMonth()->subMonths(5)->format('Y-m');
+        $rows = DB::table('vw_monthly_import_export')->where('Month', '>=', $from)->get()->keyBy('Month');
 
         $result = [];
         for ($i = 5; $i >= 0; $i--) {
             $month = now()->startOfMonth()->subMonths($i);
             $key = $month->format('Y-m');
+            $row = $rows->get($key);
             $result[] = [
                 'Month' => $month->format('m/Y'),
-                'ImportValue' => (float) ($importValue[$key] ?? 0),
-                'ExportValue' => (float) ($exportValue[$key] ?? 0),
-                'ImportQuantity' => (int) $quantity->where('Month', $key)->where('Type', StockMovement::IMPORT)->sum('Total'),
-                'ExportQuantity' => (int) $quantity->where('Month', $key)->where('Type', StockMovement::EXPORT)->sum('Total'),
+                'ImportValue' => (float) ($row->ImportValue ?? 0),
+                'ExportValue' => (float) ($row->ExportValue ?? 0),
+                'ImportQuantity' => (int) ($row->ImportQuantity ?? 0),
+                'ExportQuantity' => (int) ($row->ExportQuantity ?? 0),
             ];
         }
 

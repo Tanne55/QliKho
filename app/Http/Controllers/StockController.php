@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Database\Procedure;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\StockAdjustment;
 use App\Models\Views\ProductListItem;
 use Illuminate\Http\Request;
 
@@ -38,7 +40,7 @@ class StockController extends Controller
     }
 
     /**
-     * Thẻ kho (lịch sử nhập/xuất) của 1 sản phẩm.
+     * Thẻ kho (lịch sử nhập/xuất/kiểm kê) của 1 sản phẩm.
      *
      * @param  \App\Models\Product  $product
      * @return \Illuminate\Http\Response
@@ -47,5 +49,29 @@ class StockController extends Controller
     {
         $movements = $product->movements()->orderByDesc('MovementDate')->orderByDesc('Id')->paginate(15);
         return view('stocks.show', compact('product', 'movements'));
+    }
+
+    /**
+     * Kiểm kê: đặt tồn theo số đếm thực tế. Không chặn số âm ở đây, trg_products_update chặn.
+     */
+    public function adjust(Request $request, Product $product)
+    {
+        $data = $request->validate([
+            'Quantity' => 'required|integer',
+            'Reason' => 'required|string|max:255',
+        ]);
+
+        $out = Procedure::call('tx_stock_adjust', [
+            $product->Id,
+            $data['Quantity'],
+            $data['Reason'],
+            $request->user()->id,
+        ], ['adjustment_id' => 'BIGINT']);
+
+        // Tồn cũ lấy từ phiếu kiểm kê: $product có thể đã cũ so với lúc procedure khóa dòng
+        $adjustment = StockAdjustment::findOrFail($out['adjustment_id']);
+
+        return redirect()->route('stocks.show', $product->Id)
+            ->with('success', "Đã kiểm kê {$product->Code}: {$adjustment->OldQuantity} → {$adjustment->NewQuantity}");
     }
 }

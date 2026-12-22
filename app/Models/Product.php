@@ -34,6 +34,7 @@ class Product extends Model
     }
 
     public function isLowStock() : bool{
-        return $this->Quantity < $this->MinStock;
+        // Cùng quy tắc với fn_stock_status (StockStatus <> 'ok'): hết hàng hoặc dưới tồn tối thiểu
+        return $this->Quantity <= 0 || $this->Quantity < $this->MinStock;
     }
 }

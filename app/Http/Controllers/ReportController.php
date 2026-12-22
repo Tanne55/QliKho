@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Database\Procedure;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\StockMovement;
@@ -52,20 +53,7 @@ class ReportController extends Controller
     {
         [$from, $to] = $this->dateRange($request);
 
-        $rows = DB::table('StockMovements as m')
-            ->join('Products as p', 'p.Id', '=', 'm.FK_Product')
-            ->join('Categories as c', 'c.Id', '=', 'p.FK_Category')
-            ->where('m.MovementDate', '<=', $to)
-            ->when($request->input('category_id'), fn ($q, $id) => $q->where('p.FK_Category', $id))
-            ->groupBy('p.Id', 'p.Code', 'p.Name', 'p.Unit', 'p.ImportPrice', 'c.Name')
-            ->orderBy('p.Code')
-            ->selectRaw('p.Code as ProductCode, p.Name as ProductName, p.Unit, c.Name as CategoryName,
-                SUM(CASE WHEN m.MovementDate < ? THEN m.Quantity ELSE 0 END) as Opening,
-                SUM(CASE WHEN m.MovementDate >= ? AND m.Quantity > 0 THEN m.Quantity ELSE 0 END) as QtyIn,
-                SUM(CASE WHEN m.MovementDate >= ? AND m.Quantity < 0 THEN -m.Quantity ELSE 0 END) as QtyOut,
-                SUM(m.Quantity) as Closing,
-                SUM(m.Quantity) * p.ImportPrice as ClosingValue', [$from, $from, $from])
-            ->get();
+        $rows = collect(Procedure::select('sp_report_import_export', [$from, $to, $request->input('category_id') ?: null]));
 
         $totals = [];
         foreach (['Opening', 'QtyIn', 'QtyOut', 'Closing', 'ClosingValue'] as $col) {
@@ -89,7 +77,7 @@ class ReportController extends Controller
     }
 
     /**
-     * Thẻ kho của 1 sản phẩm: tồn đầu kỳ, từng lần nhập/xuất và số dư sau mỗi lần.
+     * Thẻ kho của 1 sản phẩm: tồn đầu kỳ, từng lần nhập/xuất/kiểm kê và số dư sau mỗi lần.
      */
     public function stockCard(Request $request)
     {
@@ -100,11 +88,10 @@ class ReportController extends Controller
         $rows = collect();
 
         if ($product) {
-            $base = StockMovement::where('FK_Product', $product->Id);
-            $opening = (int) (clone $base)->where('MovementDate', '<', $from)->sum('Quantity');
+            $opening = (int) Procedure::scalar('fn_opening_stock', [$product->Id, $from]);
             $balance = $opening;
 
-            $rows = (clone $base)->whereBetween('MovementDate', [$from, $to])
+            $rows = StockMovement::where('FK_Product', $product->Id)->whereBetween('MovementDate', [$from, $to])
                 ->orderBy('MovementDate')
                 ->orderBy('Id')
                 ->get()
@@ -113,7 +100,11 @@ class ReportController extends Controller
                     return (object) [
                         'MovementDate' => $m->MovementDate->format('Y-m-d'),
                         'RefCode' => $m->RefCode,
-                        'Type' => $m->Type === StockMovement::IMPORT ? 'Nhập' : 'Xuất',
+                        'Type' => match ($m->Type) {
+                            StockMovement::IMPORT => 'Nhập',
+                            StockMovement::EXPORT => 'Xuất',
+                            StockMovement::ADJUST => 'Kiểm kê',
+                        },
                         'QtyIn' => max($m->Quantity, 0),
                         'QtyOut' => max(-$m->Quantity, 0),
                         'Balance' => $balance,
