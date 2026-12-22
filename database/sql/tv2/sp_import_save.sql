@@ -51,10 +51,13 @@ BEGIN
             SET @receipt_id = @id;
         END
 
+        -- LOOP JOIN: OPENJSON luôn bị ước lượng 50 dòng, kiểm tra khóa ngoại sẽ quét cả ImportReceipts
+        -- và chờ phiếu đang lưu / duyệt của người khác (deadlock)
         INSERT INTO dbo.ImportReceiptDetails (FK_ImportReceipt, FK_Product, Quantity, Price, Amount)
         SELECT @receipt_id, FK_Product, Quantity, Price, Quantity * Price
         FROM OPENJSON(@details)
-            WITH (FK_Product BIGINT '$.FK_Product', Quantity INT '$.Quantity', Price DECIMAL(15,2) '$.Price');
+            WITH (FK_Product BIGINT '$.FK_Product', Quantity INT '$.Quantity', Price DECIMAL(15,2) '$.Price')
+        OPTION (LOOP JOIN);
 
         UPDATE dbo.ImportReceipts
         SET TotalAmount = (SELECT ISNULL(SUM(Amount), 0) FROM dbo.ImportReceiptDetails WHERE FK_ImportReceipt = @receipt_id),

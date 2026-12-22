@@ -15,5 +15,11 @@ BEGIN
     ELSE
         RETURN NULL;
 
-    RETURN @prefix + RIGHT('00000' + CAST(ISNULL(@n, 0) + 1 AS NVARCHAR(10)), 5);
+    SET @n = ISNULL(@n, 0) + 1;
+
+    -- Đệm đủ 5 chữ số; từ 100000 giữ nguyên số (RIGHT sẽ cắt mất chữ số đầu)
+    RETURN @prefix + CASE
+        WHEN @n < 100000 THEN RIGHT('00000' + CAST(@n AS NVARCHAR(10)), 5)
+        ELSE CAST(@n AS NVARCHAR(10))
+    END;
 END

@@ -18,6 +18,7 @@ use App\Services\StockService;
 use Carbon\Carbon;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use Tests\TestCase;
 use Tests\TruncatesDatabase;
@@ -61,6 +62,40 @@ class Tv2ImportObjectsTest extends TestCase
         // Theo số lớn nhất trong Code, không theo Id (DELETE không reset identity)
         $this->service->deleteDraft($first, $this->staff);
         $this->assertSame('PN00001', $this->draft()->Code);
+    }
+
+    public function test_fn_next_receipt_code_after_99999() : void
+    {
+        $receipt = $this->draft();
+        $next = function (string $code) use ($receipt) {
+            ImportReceipt::whereKey($receipt->Id)->update(['Code' => $code]);
+            return Procedure::scalar('fn_next_receipt_code', ['PN']);
+        };
+
+        $this->assertSame('PN99999', $next('PN99998'));
+        $this->assertSame('PN100000', $next('PN99999'));
+        $this->assertSame('PN100001', $next('PN100000'));
+    }
+
+    public function test_receipt_details_are_indexed_by_receipt() : void
+    {
+        // Thiếu index, WHERE FK_…Receipt = … quét cả bảng và chờ khóa của phiếu khác (deadlock)
+        foreach (['Import', 'Export'] as $type) {
+            $columns = DB::select(
+                'SELECT c.name, ic.key_ordinal, ic.is_included_column
+                FROM sys.indexes i
+                JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+                JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                WHERE i.object_id = OBJECT_ID(?) AND i.type_desc = N\'NONCLUSTERED\'
+                ORDER BY ic.is_included_column, c.name',
+                ["dbo.{$type}ReceiptDetails"]
+            );
+
+            $this->assertSame(
+                ["FK_{$type}Receipt:1", 'Amount:0', 'FK_Product:0', 'Quantity:0'],
+                array_map(fn ($c) => "{$c->name}:{$c->key_ordinal}", $columns)
+            );
+        }
     }
 
     public function test_sp_import_save_creates_and_updates() : void
