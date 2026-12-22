@@ -153,6 +153,7 @@ class Tv2ImportObjectsTest extends TestCase
         $query = fn () => ImportReceipt::whereKey($receipt->Id);
 
         $this->assertTriggerError('Trạng thái phiếu không hợp lệ: done', fn () => $query()->update(['Status' => 'done']));
+        $this->assertTriggerError('Trạng thái phiếu không hợp lệ: (50%)', fn () => $query()->update(['Status' => '(50%)']));
         $this->assertTriggerError('Phiếu đã duyệt phải có người duyệt', fn () => $query()->update(['Status' => 'approved']));
         $this->assertSame('draft', $receipt->fresh()->Status);
     }

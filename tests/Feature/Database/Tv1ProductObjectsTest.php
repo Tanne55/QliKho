@@ -82,6 +82,15 @@ class Tv1ProductObjectsTest extends TestCase
         $this->assertSame(1, Product::count());
     }
 
+    public function test_sp_product_save_percent_in_message() : void
+    {
+        $category = Category::factory()->create();
+        $changes = ['code' => 'SP (50%) %s', 'category_id' => $category->Id];
+        $this->save(null, $changes);
+
+        $this->assertBusinessError('Mã sản phẩm SP (50%) %s đã tồn tại', fn () => $this->save(null, $changes));
+    }
+
     public function test_sp_product_save_rules() : void
     {
         $category = Category::factory()->create();

@@ -23,6 +23,7 @@ BEGIN
     IF EXISTS (SELECT 1 FROM dbo.users WHERE email = @email AND id IS DISTINCT FROM @id)
     BEGIN
         SET @msg = CONCAT(N'Email ', @email, N' đã được sử dụng');
+        SET @msg = REPLACE(@msg, N'%', N'%%');  -- THROW coi % là ký tự đặc biệt
         THROW 50000, @msg, 1;
     END;
 

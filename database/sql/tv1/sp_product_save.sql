@@ -17,6 +17,7 @@ BEGIN
     IF EXISTS (SELECT 1 FROM dbo.Products WHERE Code = @code AND Id IS DISTINCT FROM @id)
     BEGIN
         SET @msg = CONCAT(N'Mã sản phẩm ', @code, N' đã tồn tại');
+        SET @msg = REPLACE(@msg, N'%', N'%%');  -- THROW coi % là ký tự đặc biệt
         THROW 50000, @msg, 1;
     END;
 

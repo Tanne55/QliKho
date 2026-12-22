@@ -90,6 +90,20 @@ class Tv5UserObjectsTest extends TestCase
         $this->assertSame('Tên mới', $user->fresh()->name);
     }
 
+    public function test_duplicate_email_with_percent_in_message() : void
+    {
+        $email = 'a%b(100%)@example.com';
+        $this->staff->update(['email' => $email]);
+        $message = "Email {$email} đã được sử dụng";
+
+        $this->assertBusinessError($message, fn () => $this->save($this->admin, null, ['email' => $email]));
+        $this->assertBusinessError($message, fn () => Procedure::call(
+            'sp_user_register',
+            ['B', $email, null, 'hash'],
+            ['user_id' => 'bigint']
+        ));
+    }
+
     public function test_trigger_logs_role_change_and_lock() : void
     {
         DB::statement("EXEC sp_set_session_context N'app_user_id', " . (int) $this->admin->id);

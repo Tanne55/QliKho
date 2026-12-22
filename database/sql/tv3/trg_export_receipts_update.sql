@@ -18,6 +18,7 @@ BEGIN
     IF @status IS NOT NULL
     BEGIN
         SET @msg = CONCAT(N'Trạng thái phiếu không hợp lệ: ', @status);
+        SET @msg = REPLACE(@msg, N'%', N'%%');  -- THROW coi % là ký tự đặc biệt
         THROW 50000, @msg, 1;
     END;
 

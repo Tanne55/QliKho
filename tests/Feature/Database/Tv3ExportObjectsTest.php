@@ -114,6 +114,7 @@ class Tv3ExportObjectsTest extends TestCase
         $query = fn () => ExportReceipt::whereKey($receipt->Id);
 
         $this->assertTriggerError('Trạng thái phiếu không hợp lệ: done', fn () => $query()->update(['Status' => 'done']));
+        $this->assertTriggerError('Trạng thái phiếu không hợp lệ: (50%)', fn () => $query()->update(['Status' => '(50%)']));
         $this->assertTriggerError('Phiếu đã duyệt phải có người duyệt', fn () => $query()->update(['Status' => 'approved']));
         $this->assertSame('draft', $receipt->fresh()->Status);
     }
@@ -201,6 +202,18 @@ class Tv3ExportObjectsTest extends TestCase
         $this->actingAs($this->manager)->from("/exports/{$receipt->Id}")->post("/exports/{$receipt->Id}/approve")
             ->assertRedirect("/exports/{$receipt->Id}")
             ->assertSessionHas('error', "Sản phẩm {$this->a->Code} - {$name} không đủ tồn (còn 5, cần 8)");
+        $this->assertNothingChanged($receipt);
+    }
+
+    public function test_shortage_message_keeps_percent_signs() : void
+    {
+        $this->a->update(['Name' => 'Áo (cotton 100%)']);
+        $receipt = $this->draft([[$this->a->Id, 8]]);
+
+        $this->assertBusinessError(
+            "Sản phẩm {$this->a->Code} - Áo (cotton 100%) không đủ tồn (còn 5, cần 8)",
+            fn () => $this->service->approveExport($receipt, $this->manager)
+        );
         $this->assertNothingChanged($receipt);
     }
 

@@ -46,6 +46,7 @@ BEGIN
             WHERE d.Quantity > p.Quantity
             ORDER BY d.Id;
 
+            SET @msg = REPLACE(@msg, N'%', N'%%');  -- THROW coi % là ký tự đặc biệt
             THROW 50000, @msg, 1;
         END;
 
