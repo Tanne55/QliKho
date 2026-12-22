@@ -18,7 +18,7 @@ Hàm trả về `NVARCHAR(30)` là mã gồm tiền tố và số thứ tự ít
 
 **Kết quả chạy**
 
-Gọi sau các ví dụ ở mục 3.2 (đã tạo thêm phiếu `PN00046`):
+Gọi sau các ví dụ ở mục 3.2 (đã tạo thêm phiếu `PN00045`):
 
 ```sql
 SELECT dbo.fn_next_receipt_code(N'PN') AS PN,
@@ -29,7 +29,7 @@ SELECT dbo.fn_next_receipt_code(N'PN') AS PN,
 
 | PN | PX | KK | XX |
 |---|---|---|---|
-| PN00047 | PX00259 | KK00001 | NULL |
+| PN00046 | PX00300 | KK00001 | NULL |
 
 Chưa có phiếu kiểm kê nào nên mã đầu tiên là `KK00001`.
 
@@ -38,5 +38,7 @@ Chưa có phiếu kiểm kê nào nên mã đầu tiên là `KK00001`.
 Đoạn quan trọng nhất là lấy `MAX` phần số trong cột `Code` rồi cộng 1. Hàm bỏ hai ký tự tiền tố bằng `SUBSTRING(Code, 3, 10)` và đổi sang số bằng `TRY_CAST`, nên một mã nhập tay không đúng dạng chỉ cho `NULL` và bị `MAX` bỏ qua thay vì gây lỗi.
 
 Không dùng `COUNT` cộng 1 vì sau khi xóa một phiếu nháp, số phiếu giảm đi và hàm sẽ sinh lại một mã đã có. Không dùng khóa `Id` vì cột tự tăng không lùi lại khi xóa hoặc khi giao tác bị hủy, dãy mã sẽ nhảy số. Từ số 100000 trở đi hàm giữ nguyên số, vì `RIGHT(..., 5)` sẽ cắt mất chữ số đầu.
+
+Cách lấy số lớn nhất cộng 1 vẫn có giới hạn: nếu phiếu mới nhất là phiếu nháp và bị xóa, mã của nó được cấp lại cho phiếu lập sau. Chạy thử trong một giao tác rồi hủy, sau khi xóa phiếu xuất mới nhất thì hàm trả lại đúng mã của phiếu vừa xóa.
 
 Hàm chỉ đọc, tự nó không chống được trường hợp hai người lưu phiếu cùng lúc cùng đọc ra một số lớn nhất. Nơi gọi phải lo việc này: cả ba procedure xin khóa ứng dụng bằng `sys.sp_getapplock` (ví dụ tài nguyên `receipt_code_PN`) ngay trước khi sinh mã và giữ đến `COMMIT`, nên người thứ hai phải chờ rồi mới đọc.

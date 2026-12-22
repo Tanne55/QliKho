@@ -12,16 +12,19 @@ BEGIN
     -- khai báo biến, truy vấn, tính toán
     RETURN gia_tri;
 END;
+GO
 
 SELECT ten_schema.ten_ham(gia_tri_tham_so);
 ```
+
+Dòng `GO` tách lệnh tạo hàm và lệnh gọi thành hai batch; nếu thiếu, SQL Server báo lỗi cú pháp ở `SELECT`.
 
 Hàm khác procedure ở những điểm sau:
 
 | Tiêu chí | Function | Procedure |
 |---|---|---|
 | Cách gọi | Dùng ngay trong biểu thức của `SELECT`, `WHERE`, view | Gọi riêng bằng `EXEC` |
-| Kết quả | Bắt buộc trả về giá trị bằng `RETURN` | Trả qua tham số `OUTPUT`, tập kết quả |
+| Kết quả | Bắt buộc trả về giá trị bằng `RETURN` | Trả qua tham số `OUTPUT`, tập kết quả; `RETURN` chỉ trả được một số nguyên, thường là mã trạng thái |
 | Ghi dữ liệu | Không được thêm, sửa, xóa dữ liệu trong bảng | Được |
 | Giao tác, báo lỗi | Không dùng `BEGIN TRAN`, `THROW`, `TRY...CATCH` | Dùng được |
 

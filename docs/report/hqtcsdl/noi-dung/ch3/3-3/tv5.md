@@ -49,7 +49,9 @@ Kết quả `SauKhiKhoa` là 0; gọi lại sau `ROLLBACK` thì được 1.
 
 **Giải thích**
 
-Đoạn quan trọng nhất là `CASE WHEN EXISTS (...) THEN 1 ELSE 0`, trong đó điều kiện gồm cả `u.IsActive = 1`. Hàm luôn trả 0 hoặc 1, không bao giờ trả `NULL`, kể cả khi tài khoản không tồn tại hoặc tham số là `NULL`. Điều này quan trọng vì các procedure viết `IF dbo.fn_user_has_role(...) = 0 THROW`: nếu hàm trả `NULL`, phép so sánh không đúng, lệnh `THROW` bị bỏ qua và người không có quyền được làm tiếp. Nhờ xét `IsActive`, tài khoản bị khóa mất quyền ngay ở lần gọi sau.
+Đoạn quan trọng nhất là `CASE WHEN EXISTS (...) THEN 1 ELSE 0`, trong đó điều kiện gồm cả `u.IsActive = 1`. Hàm luôn trả 0 hoặc 1, không bao giờ trả `NULL`, kể cả khi tài khoản không tồn tại hoặc tham số là `NULL`. Điều này quan trọng vì các procedure viết `IF dbo.fn_user_has_role(...) = 0 THROW`: nếu hàm trả `NULL`, phép so sánh không đúng, lệnh `THROW` bị bỏ qua và người không có quyền được làm tiếp.
+
+Nhờ xét `IsActive`, tài khoản bị khóa bị từ chối ở những procedure dừng ngay khi hàm trả 0: lập phiếu mới, duyệt, hủy, kiểm kê, quản lý người dùng. Riêng nhánh sửa của `sp_import_save`, `sp_export_save` và procedure `sp_receipt_delete_draft` chỉ từ chối khi hàm trả 0 và người gọi không phải người lập. Chạy thử bằng cách khóa tài khoản rồi gọi thẳng procedure (trong giao tác rồi hủy): tài khoản đó không lập được phiếu mới nhưng vẫn sửa và xóa được phiếu nháp của chính mình. Trên web, tài khoản bị khóa bị đăng xuất ở request kế tiếp nên không đi đến bước này (Chương 2).
 
 Danh sách vai trò được tách bằng `STRING_SPLIT`. Hàm này không cắt khoảng trắng, nên chuỗi `admin, manager` cho giá trị thứ hai là khoảng trắng kèm `manager` và không khớp, như dòng thứ năm của kết quả. Vì vậy nơi gọi phải viết liền `admin,manager`.
 
