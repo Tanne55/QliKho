@@ -6,7 +6,7 @@ Giao tác có bốn tính chất, gọi tắt là ACID:
 
 - **Tính nguyên tử (Atomicity):** mọi lệnh cùng thành công hoặc cùng bị hủy.
 - **Tính nhất quán (Consistency):** trước và sau giao tác, dữ liệu đều thỏa mãn các ràng buộc và quy tắc, ví dụ tồn kho không âm.
-- **Tính cô lập (Isolation):** các giao tác chạy cùng lúc không làm sai kết quả của nhau. Trong bài, nhóm dùng khóa để bảo đảm điều này.
+- **Tính cô lập (Isolation):** các giao tác chạy cùng lúc không làm sai kết quả của nhau. Trong bài, nhóm dùng khóa để bảo đảm điều này, ở mức cô lập mặc định READ COMMITTED.
 - **Tính bền vững (Durability):** đã `COMMIT` thì dữ liệu còn nguyên kể cả khi máy chủ mất điện, vì thay đổi đã được ghi vào nhật ký giao tác.
 
 Trong báo cáo này, “giao tác” (tên bắt đầu bằng `tx_`) là procedure thực hiện một nghiệp vụ gồm nhiều thao tác phải cùng thành công hoặc cùng hủy. Một số procedure `sp_` cũng dùng `BEGIN TRAN`, nhưng chỉ để lưu, hủy hoặc xóa phiếu nháp, chưa ảnh hưởng tồn kho.

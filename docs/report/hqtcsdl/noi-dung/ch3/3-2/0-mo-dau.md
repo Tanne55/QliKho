@@ -32,3 +32,5 @@ Nhóm dùng procedure cho các thao tác gồm nhiều bước hoặc phải ki�
 | `sp_export_save` | TV3 | Lưu phiếu xuất nháp cùng các dòng chi tiết |
 | `sp_report_import_export` | TV4 | Báo cáo Nhập – Xuất – Tồn theo kỳ |
 | `sp_user_save` | TV5 | Thêm, sửa tài khoản người dùng |
+
+Ngoài 25 đối tượng chia theo thành viên, nhóm viết chung 3 procedure: `sp_receipt_cancel` (hủy phiếu nháp), `sp_receipt_delete_draft` (xóa phiếu nháp) và `sp_user_register` (đăng ký tài khoản). Tổng cộng cơ sở dữ liệu có 28 đối tượng.

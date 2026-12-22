@@ -76,6 +76,8 @@ ROLLBACK;
 
 Cả trigger chỉ có một điều kiện: trong `inserted` có dòng nào `Quantity < 0` hay không. Câu lệnh viết `Quantity - 5` hay gán thẳng một con số thì `inserted` đều chứa số tồn mới, nên chỉ cần so sánh với 0.
 
+Trigger không xét `INSERT`: không role nào được `INSERT` thẳng vào `Products`, và `sp_product_save` tạo sản phẩm với tồn 0.
+
 Trigger dùng `AFTER` vì chỉ cần kiểm tra kết quả rồi cho qua hoặc hủy. Nếu dùng `INSTEAD OF`, trigger phải tự ghi lại mọi cột của `Products`; sau này thêm cột mà quên sửa trigger thì cột đó không bao giờ được cập nhật.
 
 `EXISTS` xét tất cả các dòng. Khi thử thay bằng cách đọc một dòng vào biến (`SELECT @q = Quantity FROM inserted`), lệnh trừ 5 chiếc ở trên chạy không báo lỗi và `SP0027` thành -2, vì biến đã nhận giá trị của một sản phẩm khác còn đủ hàng.

@@ -104,7 +104,7 @@ Trong lúc phiên 2 chưa trả kết quả, một kết nối thứ ba đọc `
 | 0,00 | `BEGIN TRAN` | |
 | 0,02 | Duyệt `PX00287`, xong ở giây 0,04; `SP0006` còn 3, chưa `COMMIT` | |
 | 1,06 | | Bắt đầu duyệt `PX00288`, chưa có kết quả |
-| 4,07 | Vẫn giữ khóa | `suspended`, chờ khóa `LCK_M_RS_U`, bị session 59 chặn, đã chờ 3.044 ms |
+| 4,07 | Vẫn giữ khóa | `suspended`, chờ khóa `LCK_M_RS_U`, bị session 59 chặn, đã chờ khoảng 3 giây |
 | 6,26 | `COMMIT` | Hết chờ và nhận lỗi, sau 5,20 giây |
 
 Thông báo phiên 2 nhận được:
