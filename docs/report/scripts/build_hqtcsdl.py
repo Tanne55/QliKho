@@ -6,11 +6,11 @@ Sau đó cập nhật mục lục và xuất PDF bằng Word (đường dẫn tu
     powershell -File docs/report/scripts/word_finalize.ps1 <file.docx> <file.pdf>
 
 Cú pháp Markdown được hiểu (mọi cú pháp khác bị báo lỗi kèm tên file và số dòng):
-    # / ## / ###          tiêu đề chương, mục, tiểu mục (không dùng ** hay ` trong tiêu đề)
+    # / ## / ### / ####   tiêu đề chương, mục, tiểu mục, phần (không dùng ** hay ` trong tiêu đề)
     đoạn văn              các dòng liền nhau là một đoạn; dùng được **đậm** và `mã`
     - gạch đầu dòng       một cấp, mỗi ý một dòng
     | a | b |             bảng, dòng thứ hai là |---|---|
-    ![chú thích](img/ten.png)
+    ![chú thích](img/ten.png)     đứng riêng một dòng; chú thích không dùng ** hay `
     {{sql:tv1/vw_product_list}}   chèn nguyên văn database/sql/tv1/vw_product_list.sql
 """
 import argparse
@@ -33,7 +33,17 @@ TOPIC = "Xây dựng ứng dụng quản lý kho hàng trên SQL Server"
 LECTURER = "Lê Thị Tú Kiên"
 FACULTY = "KHOA CNTT - TLU"
 
-IMAGE = re.compile(r"!\[([^\]]*)\]\((img/[^()\\:]+)\)")
+# bảng "Cấu trúc file báo cáo" của kế hoạch: thiếu file nào thì bản nháp đánh dấu, --nop dừng
+CONTENT_FILES = tuple(
+    [f"noi-dung/ch1/{n}.md" for n in ("1-1", "1-2-1-1", "1-2-1-2", "1-2-1-3", "1-2-1-4")]
+    + ["noi-dung/ch2/2-1.md", "noi-dung/ch2/2-2.md"]
+    + [f"noi-dung/ch3/3-{m}/{n}.md" for m in range(1, 7) for n in ("0-mo-dau", "tv1", "tv2", "tv3", "tv4", "tv5")])
+
+IMAGE_HELP = ("viết ![chú thích](img/ten.png) đứng riêng một dòng; tên file không có dấu cách, ( ) \\ :, "
+              "chú thích không có ]")
+SQL_HELP = ("viết {{sql:tv1/tên}} đứng riêng một dòng: không có đuôi .sql, không có database/sql/, "
+            "dùng dấu /")
+IMAGE = re.compile(r"!\[([^\]]*)\]\((img/[^()\\:\s]+)\)")
 SQL = re.compile(r"\{\{sql:([\w-]+/[\w-]+)\}\}")
 SEPARATOR = re.compile(r"\|(\s*:?-+:?\s*\|)+")
 UNSUPPORTED_LINE = (
@@ -41,6 +51,8 @@ UNSUPPORTED_LINE = (
     (r"```|~~~", "khối ``` không được hỗ trợ; dùng {{sql:...}} để chèn mã SQL"),
     (r">", "trích dẫn > không được hỗ trợ"),
     (r"(-{3,}|\*{3,}|_{3,}|={3,})\s*$", "đường kẻ ngang không được hỗ trợ"),
+    (r"(?=[^-]*-)(?=[^|:]*[|:])[|:\- ]+$", "bảng phải bắt đầu và kết thúc mỗi dòng bằng |"),
+    (r"-(?! )", "gạch đầu dòng phải có dấu cách sau '-' và có nội dung"),
     (r"([*+]|\d+[.)])\s", "chỉ hỗ trợ gạch đầu dòng bằng '- '"),
 )
 
@@ -59,8 +71,10 @@ def inline_error(text):
             (r"`", "dấu ` không khép"),
             (r"\*", "chỉ hỗ trợ **đậm**; nếu cần dấu * thì đặt trong `...`"),
             (r"(?<!\w)__\w.*?__(?!\w)|~~", "chỉ hỗ trợ **đậm** và `mã`"),
-            (r"\[[^\]]*\]\([^)]*\)", "liên kết, hoặc hình không đứng riêng một dòng"),
-            (r"\{\{|\}\}", "{{sql:thư_mục/tên}} phải đứng riêng một dòng"),
+            (r"!\[", IMAGE_HELP),
+            (r"\[[^\]]*\]\([^)]*\)", "liên kết không được hỗ trợ"),
+            (r"\{\{|\}\}", SQL_HELP),
+            (r"<!--", "chú thích <!-- --> không được hỗ trợ (sẽ bị in vào báo cáo)"),
             (r"</?[A-Za-z][A-Za-z0-9]*(\s[^<>]*)?/?>", "thẻ HTML không được hỗ trợ (đặt trong `...`)")):
         if re.search(pattern, rest):
             return reason
@@ -96,9 +110,9 @@ def parse(text, name):
         if unsupported:
             fail(number, unsupported)
         elif line.startswith("#"):
-            m = re.fullmatch(r"(#{1,3}) +([^#\s].*)", line)
+            m = re.fullmatch(r"(#{1,4}) +([^#\s].*)", line)
             if not m:
-                fail(number, "tiêu đề phải là '# ', '## ' hoặc '### ' kèm nội dung")
+                fail(number, "tiêu đề phải là '# ' đến '#### ' kèm nội dung")
             elif re.search(r"`|\*\*", m[2]):
                 fail(number, "tiêu đề không dùng ** hay `")
             else:
@@ -132,10 +146,17 @@ def parse(text, name):
         elif m := IMAGE.fullmatch(line):
             if ".." in m[2].split("/"):
                 fail(number, "đường dẫn hình phải nằm trong img/")
-            check(number, m[1])
+            if re.search(r"`|\*\*", m[1]):
+                fail(number, "chú thích hình không dùng ** hay `")
+            else:
+                check(number, m[1])
             blocks.append(("img", number, m[1], m[2]))
         elif m := SQL.fullmatch(line):
             blocks.append(("sql", number, m[1]))
+        elif line.startswith("!["):
+            fail(number, IMAGE_HELP)
+        elif line.startswith("{{"):
+            fail(number, SQL_HELP)
         else:
             check(number, line)
             if continued:
@@ -217,7 +238,7 @@ def render(kit, blocks, root, name, missing):
         kind, number = block[0], block[1]
         try:
             if kind == "h":
-                (kit.h1, kit.h2, kit.h3)[block[2] - 1](block[3])
+                (kit.h1, kit.h2, kit.h3, kit.h4)[block[2] - 1](block[3])
             elif kind == "p":
                 kit.para(block[2])
             elif kind == "ul":
@@ -253,17 +274,19 @@ def build(root, out_dir, de_cuong=False, nop=False):
     group, missing = read_group(src / "thong-tin-nhom.json")
 
     if de_cuong:
-        files = [src / "de-cuong.md"]
+        expected, found = [], {"de-cuong.md"} if (src / "de-cuong.md").is_file() else set()
     else:
-        content = src / "noi-dung"
-        files = sorted(content.rglob("*.md"), key=lambda p: p.relative_to(content).parts)
-    if not files or not all(f.is_file() for f in files):
+        expected = CONTENT_FILES
+        found = {p.relative_to(src).as_posix() for p in (src / "noi-dung").rglob("*.md") if p.is_file()}
+    if not found:
         raise BuildError(f"Không có file nội dung trong {src}")
 
     parsed, errors = [], []
-    for path in files:
-        name = path.relative_to(src).as_posix()
-        blocks, file_errors = parse(read_text(path, name), name)
+    for name in sorted(found.union(expected), key=lambda n: n.split("/")):
+        if name not in found:
+            parsed.append((name, None))  # file bị xóa hoặc đổi tên
+            continue
+        blocks, file_errors = parse(read_text(src / name, name), name)
         parsed.append((name, blocks))
         errors += file_errors
     if errors:
@@ -277,27 +300,31 @@ def build(root, out_dir, de_cuong=False, nop=False):
     section.left_margin, section.right_margin = Cm(3), Cm(2)
     section.top_margin, section.bottom_margin = Cm(2), Cm(2)
     section.different_first_page_header_footer = True
+    codes = group["ma_nhom"] and group["ma_lop"]
     kit.header_footer(section, f"BTL {COURSE} – Quản lý kho hàng",
-                      f"Nhóm {group['ma_nhom']}" if group["ma_nhom"] else "BẢN NHÁP")
+                      f"Nhóm {group['ma_nhom']}" if codes else "BẢN NHÁP")
     cover(kit, group, title)
 
     heading = kit.para(align=WD_ALIGN_PARAGRAPH.CENTER)
     heading.paragraph_format.page_break_before = True
     set_run_font(heading.add_run("MỤC LỤC"), size=16, bold=True)
-    add_field(kit.para(), 'TOC \\o "1-3" \\h \\z \\u', "[Nhấn chuột phải → Update Field để cập nhật mục lục]")
+    add_field(kit.para(), 'TOC \\o "1-4" \\h \\z \\u', "[Nhấn chuột phải → Update Field để cập nhật mục lục]")
 
-    first = next((blocks[0] for _, blocks in parsed if blocks), None)
-    if first and not (first[0] == "h" and first[2] == 1):  # Heading 1 đã tự sang trang
+    first = next((blocks for _, blocks in parsed if blocks != []), [])
+    if first is None or (first and (first[0][0], first[0][2]) != ("h", 1)):  # Heading 1 đã tự sang trang
         kit.doc.add_page_break()
     for name, blocks in parsed:
-        render(kit, blocks, root, name, missing)
+        if blocks is None:
+            missing.append(name)
+            kit.missing(name)
+        else:
+            render(kit, blocks, root, name, missing)
 
     missing = list(dict.fromkeys(missing))
     if nop and missing:
         raise BuildError("Chưa nộp được, còn thiếu:\n  " + "\n  ".join(missing))
 
     kind = "DeCuong" if de_cuong else "BaoCao"
-    codes = group["ma_nhom"] and group["ma_lop"]
     out = out_dir / (f"{group['ma_nhom']}_{group['ma_lop']}_{kind}.docx" if codes else f"BANNHAP_{kind}.docx")
     out_dir.mkdir(parents=True, exist_ok=True)
     try:

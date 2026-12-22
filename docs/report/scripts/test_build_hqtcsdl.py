@@ -18,6 +18,13 @@ PNG = bytes.fromhex(
     "0000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082")
 
 
+# bảng "Cấu trúc file báo cáo" của kế hoạch
+EXPECTED_FILES = (
+    [f"ch1/{n}.md" for n in ("1-1", "1-2-1-1", "1-2-1-2", "1-2-1-3", "1-2-1-4")]
+    + ["ch2/2-1.md", "ch2/2-2.md"]
+    + [f"ch3/3-{m}/{n}.md" for m in range(1, 7) for n in ("0-mo-dau", "tv1", "tv2", "tv3", "tv4", "tv5")])
+
+
 class BuildCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -26,6 +33,8 @@ class BuildCase(unittest.TestCase):
         self.src = self.root / "docs" / "report" / "hqtcsdl"
         self.out = self.root / "out"
         self.info(ma_nhom="N01", ma_lop="K66A")
+        for rel in EXPECTED_FILES:
+            self.md("", rel=rel)
 
     def write(self, rel, text, encoding="utf-8"):
         path = self.root / rel
@@ -78,19 +87,30 @@ class BriefTests(BuildCase):
         self.assertEqual(self.code_blocks(self.build()), ["SELECT N'Đã đổi' AS x;"])
 
     def test_headings_follow_spec(self):
+        shutil.rmtree(self.src / "noi-dung")
         shutil.copytree(REAL_ROOT / "docs/report/hqtcsdl/noi-dung", self.src / "noi-dung")
         doc = self.build()
         heads = [(p.style.name, p.text) for p in doc.paragraphs if p.style.name.startswith("Heading")]
-        chapters = [t for s, t in heads if s == "Heading 1"]
-        self.assertEqual(chapters, [
-            "CHƯƠNG 1. TÓM TẮT PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG",
-            "CHƯƠNG 2. THIẾT KẾ PHÂN QUYỀN ỨNG DỤNG",
-            "CHƯƠNG 3. THIẾT KẾ CÁC ĐỐI TƯỢNG DỮ LIỆU ỨNG DỤNG"])
-        section = re.compile(r"^(1\.1|1\.2|1\.2\.1\.\d|2\.\d|3\.\d)\. ")
-        found = [m.group(1) for _, t in heads if (m := section.match(t))]
-        self.assertEqual(found, ["1.1", "1.2", "1.2.1.1", "1.2.1.2", "1.2.1.3", "1.2.1.4",
-                                 "2.1", "2.2", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6"])
-        self.assertNotRegex("\n".join(t for _, t in heads), "procudure|Ứngng")
+        self.assertEqual([(int(s[-1]), t) for s, t in heads if not re.match(r"3\.\d\.\d\.", t)], [
+            (1, "CHƯƠNG 1. TÓM TẮT PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG"),
+            (2, "1.1. Mô tả chung bài toán quản lý"),
+            (2, "1.2. Phân tích và thiết kế hệ thống"),
+            (3, "1.2.1.1. Biểu đồ swimlane/biểu đồ hoạt động mô tả các luồng nghiệp vụ chính"),
+            (3, "1.2.1.2. Biểu đồ ca sử dụng mô tả chức năng hệ thống"),
+            (3, "1.2.1.3. Biểu đồ luồng giao diện"),
+            (3, "1.2.1.4. Thiết kế CSDL quan hệ"),
+            (4, "Biểu đồ CSDL quan hệ"),
+            (4, "Mô tả thuộc tính CSDL"),
+            (1, "CHƯƠNG 2. THIẾT KẾ PHÂN QUYỀN ỨNG DỤNG"),
+            (2, "2.1. Tổng quan về các mô hình phân quyền"),
+            (2, "2.2. Thiết kế phân quyền cho hệ thống"),
+            (1, "CHƯƠNG 3. THIẾT KẾ CÁC ĐỐI TƯỢNG DỮ LIỆU ỨNG DỤNG"),
+            (2, "3.1. Xây dựng view"),
+            (2, "3.2. Xây dựng procedure"),
+            (2, "3.3. Xây dựng function"),
+            (2, "3.4. Xây dựng trigger"),
+            (2, "3.5. Xây dựng giao tác"),
+            (2, "3.6. Ứng dụng đối tượng dữ liệu")])
 
     def test_nop_fails_on_missing(self):
         self.info(ma_nhom="", ma_lop="K66A")
@@ -162,16 +182,67 @@ class OtherTests(BuildCase):
         self.assertEqual([[c.text for c in r.cells] for r in table.rows], [["Cột", "Kiểu"], ["id", "INT"]])
 
     def test_unknown_syntax_reports_file_and_line(self):
-        bad = ["#### Bốn", "#Liền", "1. số", "* sao", "  - lồng", "> trích", "```sql", "---",
+        bad = ["##### Năm", "#Liền", "1. số", "* sao", "  - lồng", "> trích", "```sql", "---",
                "<br>", "[liên kết](http://x)", "chữ *nghiêng*", "hở **đậm", "hở `mã",
                "~~gạch~~", "__đậm__", "xem ![a](img/a.png)", "{{sql: tv1/x}}", "{{sql:../x}}",
-               "![a](../a.png)", "## Tiêu đề `mã`", "| không có dòng kẻ |"]
+               "![a](../a.png)", "## Tiêu đề `mã`", "| không có dòng kẻ |",
+               "![Sơ đồ (v2) [1]](img/a.png)", "xem ![Sơ đồ [1]](img/a.png)", "<!-- TODO: viết sau -->",
+               "chữ <!-- ghi chú", "-ý không cách", "-", "---|---|---", ":--|--:", "--- | ---",
+               "![chú `mã`](img/a.png)", "![chú **đậm**](img/a.png)"]
         for line in bad:
             with self.subTest(line=line):
                 self.md(f"# Một\n\n{line}\n", rel="ch2/2-1.md")
                 code, log = self.run_build()
                 self.assertEqual(code, 1, log)
                 self.assertIn("2-1.md:3", log)
+
+    def test_table_without_leading_pipes_is_rejected(self):
+        self.md("a | b\n---|---\n1 | 2\n")
+        code, log = self.run_build()
+        self.assertEqual(code, 1, log)
+        self.assertIn("1-1.md:2", log)
+
+    def test_include_mistakes_say_what_to_write(self):
+        cases = {
+            "{{sql:": ["{{sql:tv1/vw_product_list.sql}}", "{{sql:database/sql/tv1/vw_product_list}}",
+                       "{{sql:tv1\\vw_product_list}}", "{{sql: tv1/x}}", "{{sql:tv1/x}} xong"],
+            "![chú thích](img/ten.png)": ["![A](img/Screenshot (1).png)", "![A](img/a b.png)",
+                                          "![A](img\\a.png)", "![A](./img/a.png)", "![A [1]](img/a.png)"]}
+        hints = {"{{sql:": ("{{sql:tv1/tên}}", "đuôi .sql", "database/sql/", "dấu /"),
+                 "![chú thích](img/ten.png)": ("![chú thích](img/ten.png)", "dấu cách", "( )", "chú thích không có ]")}
+        for kind, lines in cases.items():
+            for line in lines:
+                with self.subTest(line=line):
+                    self.md(line + "\n")
+                    code, log = self.run_build()
+                    self.assertEqual(code, 1, log)
+                    for hint in hints[kind]:
+                        self.assertIn(hint, log)
+
+    def test_missing_content_file(self):
+        (self.src / "noi-dung/ch3/3-2/tv3.md").rename(self.src / "noi-dung/ch3/3-2/tv3.md.txt")
+        (self.src / "noi-dung/ch1/1-1.md").unlink()
+        code, log = self.run_build("--nop")
+        self.assertEqual(code, 1, log)
+        self.assertIn("noi-dung/ch3/3-2/tv3.md", log)
+        self.assertIn("noi-dung/ch1/1-1.md", log)
+        text = self.all_text(self.build())
+        self.assertIn("[CHƯA CÓ: noi-dung/ch3/3-2/tv3.md]", text)
+        self.assertIn("[CHƯA CÓ: noi-dung/ch1/1-1.md]", text)
+
+    def test_fourth_level_heading_in_toc(self):
+        self.md("#### Bốn\n")
+        doc = self.build()
+        self.assertIn(("Heading 4", "Bốn"), [(p.style.name, p.text) for p in doc.paragraphs])
+        self.assertIn('TOC \\o "1-4"', doc.element.body.xml.replace("&quot;", '"'))
+
+    def test_header_says_draft_when_a_code_is_empty(self):
+        for codes, expected in (((("N01", "K66A")), "Nhóm N01"), (("N01", ""), "BẢN NHÁP"),
+                                (("", "K66A"), "BẢN NHÁP")):
+            with self.subTest(codes=codes):
+                self.info(ma_nhom=codes[0], ma_lop=codes[1])
+                doc = self.build(name="N01_K66A_BaoCao.docx" if all(codes) else "BANNHAP_BaoCao.docx")
+                self.assertIn("\t" + expected, doc.sections[0].header.paragraphs[0].text)
 
     def test_table_with_wrong_column_count(self):
         self.md("| a | b |\n|---|---|\n| 1 |\n")

@@ -131,7 +131,7 @@ class Kit:
         pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
 
         for name, size, before, after, italic in (("Heading 1", 16, 0, 12, False), ("Heading 2", 14, 12, 6, False),
-                                                  ("Heading 3", 13, 8, 4, True)):
+                                                  ("Heading 3", 13, 8, 4, True), ("Heading 4", 13, 6, 3, False)):
             st = doc.styles[name]
             style_font(st, size=size, bold=True, italic=italic)
             st.paragraph_format.space_before = Pt(before)
@@ -154,7 +154,7 @@ class Kit:
             st.paragraph_format.space_after = Pt(3)
             st.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
 
-        for name, indent in (("TOC 1", 0), ("TOC 2", 0.5), ("TOC 3", 1)):
+        for name, indent in (("TOC 1", 0), ("TOC 2", 0.5), ("TOC 3", 1), ("TOC 4", 1.5)):
             try:
                 st = doc.styles[name]
             except KeyError:
@@ -191,6 +191,9 @@ class Kit:
 
     def h3(self, text):
         return self.doc.add_heading(text, level=3)
+
+    def h4(self, text):
+        return self.doc.add_heading(text, level=4)
 
     def caption(self, kind, text):
         p = self.doc.add_paragraph(style="Caption")
