@@ -28,7 +28,7 @@
 - Tên: `vw_` view, `fn_` function, `sp_` procedure thường, `tx_` procedure có `BEGIN TRAN`, `trg_` trigger. Tên file = tên đối tượng + `.sql`, mỗi file đúng **một** batch bắt đầu bằng `CREATE OR ALTER` (không `GO`, không `DROP`). `CREATE OR ALTER` giữ nguyên quyền đã cấp khi nạp lại.
 - Mọi procedure và trigger bắt đầu bằng `SET NOCOUNT ON;` (thiếu → `pdo_sqlsrv` nhận thêm result set rỗng “rows affected”). Procedure ghi dữ liệu không trả result set; kết quả qua tham số `OUTPUT`.
 - Mọi chuỗi tiếng Việt viết `N'…'`; tham số/biến chuỗi dùng `NVARCHAR`. Không dùng bảng `#temp` có cột chuỗi (tempdb collation `SQL_Latin1_General_CP1_CI_AS` khác DB → “Cannot resolve the collation conflict”); dùng biến bảng `DECLARE @t TABLE (…)` hoặc thêm `COLLATE DATABASE_DEFAULT`.
-- Lỗi nghiệp vụ: `THROW 50000, @msg, 1;` (câu lệnh trước phải kết thúc bằng `;`). `THROW` chỉ nhận chuỗi hằng hoặc **biến**: thông báo có ghép dữ liệu phải `DECLARE @msg NVARCHAR(2048) = CONCAT(…)` trước, viết `THROW 50000, CONCAT(…), 1` là sai cú pháp (lỗi 102). Thông báo tiếng Việt, đúng chữ như trong từng task.
+- Lỗi nghiệp vụ: `THROW 50000, @msg, 1;` (câu lệnh trước phải kết thúc bằng `;`). `THROW` chỉ nhận chuỗi hằng hoặc **biến**: thông báo có ghép dữ liệu phải `DECLARE @msg NVARCHAR(2048) = CONCAT(…)` trước, viết `THROW 50000, CONCAT(…), 1` là sai cú pháp (lỗi 102). `THROW` coi `%` trong thông báo là ký tự đặc biệt: thông báo có ghép dữ liệu người dùng nhập (tên, mã, email…) phải qua `REPLACE(@msg, N'%', N'%%')` trước khi `THROW`. Thông báo tiếng Việt, đúng chữ như trong từng task.
 - Procedure ghi nhiều câu lệnh dùng đúng khung:
   ```sql
   BEGIN TRY
