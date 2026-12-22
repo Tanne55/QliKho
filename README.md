@@ -70,7 +70,7 @@ thư viện `python-docx` (`pip install python-docx`) và Microsoft Word.
 1. Điền **toàn bộ** `docs/report/hqtcsdl/thong-tin-nhom.json`: `ma_nhom`, `ma_lop`, và `ma_sv`, `ho_ten` của cả 5 thành viên.
    Còn thiếu mục nào thì bước 5 dừng.
 2. Tạo dữ liệu cho hai bảng còn trống (phiếu kiểm kê và nhật ký tài khoản). Chạy server, mở web và đăng nhập `admin@qlkho.test`:
-   - Vào **Tồn kho**, mở một sản phẩm, nhập số lượng thực tế khác số tồn rồi bấm **Kiểm kê** (làm 1–2 lần).
+   - Vào **Tồn kho**, mở một sản phẩm, nhập số lượng thực tế khác số tồn và lý do kiểm kê rồi bấm **Kiểm kê** (làm 1–2 lần).
    - Vào **Người dùng**, đổi vai trò hoặc khóa rồi mở khóa một tài khoản phụ (không phải 3 tài khoản mẫu ở bảng trên).
 
    Không thêm hay gộp sản phẩm, danh mục để số liệu trong báo cáo vẫn đúng. Sau bước này không chạy lại
