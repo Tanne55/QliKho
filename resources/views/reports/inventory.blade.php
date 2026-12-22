@@ -44,7 +44,7 @@
                 <th class="text-end">Giá trị</th>
             </tr>
             @forelse ($rows as $row)
-            <tr class="{{ $row->Quantity < $row->MinStock ? 'table-danger' : '' }}">
+            <tr class="{{ $row->StockStatus !== 'ok' ? 'table-danger' : '' }}">
                 <td>{{ $row->ProductCode }}</td>
                 <td>{{ $row->ProductName }}</td>
                 <td>{{ $row->CategoryName }}</td>

@@ -21,13 +21,12 @@ class ReportController extends Controller
     {
         $request->validate(['category_id' => 'nullable|exists:Categories,Id']);
 
-        $rows = DB::table('Products as p')
-            ->join('Categories as c', 'c.Id', '=', 'p.FK_Category')
-            ->when($request->input('category_id'), fn ($q, $id) => $q->where('p.FK_Category', $id))
-            ->when($request->boolean('low'), fn ($q) => $q->whereColumn('p.MinStock', '>', 'p.Quantity'))
-            ->orderBy('p.Code')
-            ->selectRaw('p.Code as ProductCode, p.Name as ProductName, c.Name as CategoryName, p.Unit,
-                p.Quantity, p.MinStock, p.ImportPrice, p.Quantity * p.ImportPrice as Value')
+        $rows = DB::table('vw_product_list')
+            ->when($request->input('category_id'), fn ($q, $id) => $q->where('FK_Category', $id))
+            ->when($request->boolean('low'), fn ($q) => $q->where('StockStatus', '<>', 'ok'))
+            ->orderBy('Code')
+            ->selectRaw('Code as ProductCode, Name as ProductName, CategoryName, Unit,
+                Quantity, MinStock, ImportPrice, StockValue as Value, StockStatus')
             ->get();
 
         $totals = ['Quantity' => (int) $rows->sum('Quantity'), 'Value' => (float) $rows->sum('Value')];

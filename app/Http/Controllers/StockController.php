@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Views\ProductListItem;
 use Illuminate\Http\Request;
 
 class StockController extends Controller
@@ -15,7 +16,7 @@ class StockController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Product::with('category')->orderBy('Code');
+        $query = ProductListItem::query()->orderBy('Code');
 
         if ($search = $request->input('search')) {
             $query->where(fn ($q) => $q->where('Code', 'like', "%$search%")->orWhere('Name', 'like', "%$search%"));
@@ -24,10 +25,10 @@ class StockController extends Controller
             $query->where('FK_Category', $categoryId);
         }
         if ($request->boolean('low')) {
-            $query->whereColumn('MinStock', '>', 'Quantity');
+            $query->where('StockStatus', '<>', 'ok');
         }
 
-        $totals = (clone $query)->reorder()->toBase()->selectRaw('SUM(Quantity) as Quantity, SUM(Quantity * ImportPrice) as Value')->first();
+        $totals = (clone $query)->reorder()->toBase()->selectRaw('SUM(Quantity) as Quantity, SUM(StockValue) as Value')->first();
 
         return view('stocks.index', [
             'products' => $query->paginate(15)->withQueryString(),

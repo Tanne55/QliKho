@@ -49,6 +49,7 @@ Route::middleware('auth')->group(function () {
         Route::resource('suppliers', SupplierController::class)->except(['index', 'show']);
         Route::resource('customers', CustomerController::class)->except(['index', 'show']);
         Route::resource('products', ProductController::class)->except(['index', 'show']);
+        Route::post('categories/{category}/merge', [CategoryController::class, 'merge'])->name('categories.merge');
 
         Route::post('imports/{import}/approve', [ImportReceiptController::class, 'approve'])->name('imports.approve');
         Route::post('imports/{import}/cancel', [ImportReceiptController::class, 'cancel'])->name('imports.cancel');

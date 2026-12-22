@@ -45,7 +45,7 @@
             <tr>
                 <td>{{ $row->Code }}</td>
                 <td>{{ $row->Name }}</td>
-                <td>{{ $row->category?->Name }}</td>
+                <td>{{ $row->CategoryName }}</td>
                 <td>{{ $row->Unit }}</td>
                 <td class="text-end">{{ number_format($row->ImportPrice, 0, ',', '.') }}</td>
                 <td class="text-end">{{ number_format($row->SalePrice, 0, ',', '.') }}</td>

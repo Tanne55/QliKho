@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Database\Procedure;
 use App\Models\Category;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -60,7 +61,8 @@ class CategoryController extends Controller
     public function show(Category $category)
     {
         $products = $category->products()->orderBy('Code')->paginate(10);
-        return view('categories.show', compact('category', 'products'));
+        $targets = Category::where('Id', '<>', $category->Id)->orderBy('Name')->get();
+        return view('categories.show', compact('category', 'products', 'targets'));
     }
 
     /**
@@ -107,5 +109,22 @@ class CategoryController extends Controller
 
         $category->delete();
         return redirect()->route('categories.index')->with('success', 'Xóa danh mục thành công');
+    }
+
+    /**
+     * Gộp danh mục: chuyển mọi sản phẩm sang danh mục đích rồi xóa danh mục này.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @param  \App\Models\Category  $category
+     * @return \Illuminate\Http\Response
+     */
+    public function merge(Request $request, Category $category)
+    {
+        $validated = $request->validate(['target_id' => 'required|exists:Categories,Id']);
+
+        $moved = Procedure::call('tx_category_merge', [$category->Id, $validated['target_id']], ['moved' => 'int'])['moved'];
+        $target = Category::findOrFail($validated['target_id']);
+
+        return redirect()->route('categories.show', $target->Id)->with('success', "Đã chuyển $moved sản phẩm sang danh mục {$target->Name}");
     }
 }

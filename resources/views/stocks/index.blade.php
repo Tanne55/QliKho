@@ -51,11 +51,11 @@
             <tr class="{{ $row->isLowStock() ? 'table-danger' : '' }}">
                 <td>{{ $row->Code }}</td>
                 <td>{{ $row->Name }}</td>
-                <td>{{ $row->category?->Name }}</td>
+                <td>{{ $row->CategoryName }}</td>
                 <td>{{ $row->Unit }}</td>
                 <td class="text-end fw-bold">{{ number_format($row->Quantity, 0, ',', '.') }}</td>
                 <td class="text-end">{{ $row->MinStock }}</td>
-                <td class="text-end">{{ number_format($row->Quantity * $row->ImportPrice, 0, ',', '.') }}</td>
+                <td class="text-end">{{ number_format($row->StockValue, 0, ',', '.') }}</td>
                 <td><a href="{{ route('stocks.show', $row->Id) }}" class="btn btn-primary btn-sm">Thẻ kho</a></td>
             </tr>
             @empty

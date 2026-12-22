@@ -46,6 +46,25 @@
             @endforelse
         </table>
         {!! $products->links() !!}
+
+        @if (auth()->user()->hasRole('admin', 'manager') && $targets->isNotEmpty())
+        <h5 class="mt-4">Gộp danh mục</h5>
+        <form action="{{ route('categories.merge', $category->Id) }}" method="post" class="row g-2 mb-3">
+            @csrf
+            <div class="col-md-4">
+                <select name="target_id" class="form-select" required>
+                    <option value="">-- Chọn danh mục đích --</option>
+                    @foreach ($targets as $target)
+                    <option value="{{ $target->Id }}">{{ $target->Name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-8">
+                <input type="submit" class="btn btn-danger" value="Gộp vào danh mục đã chọn" onclick="return confirm('Chuyển mọi sản phẩm sang danh mục đã chọn và xóa danh mục này?')">
+            </div>
+        </form>
+        @endif
+
         <a href="{{ route('categories.index') }}" class="btn btn-secondary">Quay lại</a>
     </div>
 </div>

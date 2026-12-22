@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Database\Procedure;
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\StockMovement;
+use App\Models\Views\ProductListItem;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -17,7 +18,7 @@ class ProductController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Product::with('category')->orderByDesc('Id');
+        $query = ProductListItem::query()->orderByDesc('Id');
 
         if ($search = $request->input('search')) {
             $query->where(fn ($q) => $q->where('Code', 'like', "%$search%")->orWhere('Name', 'like', "%$search%"));
@@ -51,7 +52,7 @@ class ProductController extends Controller
      */
     public function store(Request $request)
     {
-        Product::create($request->validate($this->rules()));
+        $this->save(null, $request->validate($this->rules()));
         return redirect()->route('products.index')->with('success', 'Thêm sản phẩm thành công');
     }
 
@@ -88,7 +89,7 @@ class ProductController extends Controller
      */
     public function update(Request $request, Product $product)
     {
-        $product->update($request->validate($this->rules($product->Id)));
+        $this->save($product->Id, $request->validate($this->rules($product->Id)));
         return redirect()->route('products.index')->with('success', 'Cập nhật sản phẩm thành công');
     }
 
@@ -100,12 +101,24 @@ class ProductController extends Controller
      */
     public function destroy(Product $product)
     {
-        if (StockMovement::where('FK_Product', $product->Id)->exists()) {
-            return redirect()->route('products.index')->with('error', 'Sản phẩm đã phát sinh nhập/xuất kho, không thể xóa');
-        }
-
+        // Sản phẩm đã phát sinh nhập/xuất: trg_products_delete chặn, Handler trả thông báo
         $product->delete();
         return redirect()->route('products.index')->with('success', 'Xóa sản phẩm thành công');
+    }
+
+    private function save(?int $id, array $data) : void
+    {
+        Procedure::call('sp_product_save', [
+            $id,
+            $data['Code'],
+            $data['Name'],
+            $data['Unit'],
+            $data['ImportPrice'],
+            $data['SalePrice'],
+            $data['MinStock'],
+            $data['Description'] ?? null,
+            $data['FK_Category'],
+        ], ['product_id' => 'bigint']);
     }
 
     private function rules($ignoreId = null) : array
