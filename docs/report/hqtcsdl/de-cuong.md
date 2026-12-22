@@ -63,7 +63,7 @@ Cả 4 database role, kể cả `r_qlkho_admin`, bị cấm (`DENY`) `INSERT`, `
 
 ## 5. Danh sách 25 đối tượng cơ sở dữ liệu
 
-Mỗi thành viên làm 5 đối tượng: 1 view, 1 procedure, 1 function, 1 trigger và 1 giao tác (procedure thực hiện một nghiệp vụ trọn vẹn bằng `BEGIN TRAN … COMMIT/ROLLBACK`, tên bắt đầu bằng `tx_`; một số procedure `sp_` cũng dùng transaction để bảo đảm toàn vẹn dữ liệu). Cột TV là số thứ tự thành viên.
+Mỗi thành viên làm 5 đối tượng: 1 view, 1 procedure, 1 function, 1 trigger và 1 giao tác. Giao tác (tên bắt đầu bằng `tx_`) là procedure thực hiện một nghiệp vụ gồm nhiều thao tác phải cùng thành công hoặc cùng hủy; ví dụ duyệt phiếu xuất vừa trừ tồn, vừa ghi thẻ kho, vừa đổi trạng thái phiếu. Một số procedure `sp_` cũng dùng `BEGIN TRAN`, nhưng chỉ để lưu, hủy hoặc xóa phiếu nháp, chưa ảnh hưởng tồn kho. Cột TV là số thứ tự thành viên.
 
 | TV | Loại đối tượng | Tên đối tượng | Mục đích |
 |---|---|---|---|
@@ -118,7 +118,7 @@ Báo cáo gồm 3 chương. Chương 1, Tóm tắt phân tích và thiết kế 
 | 2. Đối tượng | 5 người viết song song, nối vào web | 25 đối tượng chạy, kiểm thử đạt |
 | 3. Phân quyền | Cài database role; phân tích, thiết kế | Mỗi vai trò chỉ làm đúng việc mình |
 | 4. Báo cáo | Viết 3 chương, chụp minh họa | Báo cáo đủ nội dung |
-| 5. Nộp bài | Đóng gói mã nguồn, script, báo cáo | Gói nộp chạy được trên máy sạch |
+| 5. Nộp bài | Đóng gói mã nguồn, script, báo cáo Word và PDF | Gói nộp chạy được trên máy sạch |
 
 ## Câu hỏi xin ý kiến giảng viên
 
