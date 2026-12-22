@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Database\Procedure;
 use App\Models\ExportReceipt;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\Customer;
+use App\Models\Views\ExportReceiptListItem;
 use App\Services\StockService;
 use Illuminate\Http\Request;
 
@@ -25,7 +27,7 @@ class ExportReceiptController extends Controller
      */
     public function index(Request $request)
     {
-        $query = ExportReceipt::with(['customer', 'creator'])
+        $query = ExportReceiptListItem::query()
             ->orderByDesc('ReceiptDate')
             ->orderByDesc('Id');
 
@@ -76,7 +78,11 @@ class ExportReceiptController extends Controller
     public function show(ExportReceipt $export)
     {
         $export->load(['customer', 'creator', 'approver', 'details.product']);
-        return view('exports.show', ['receipt' => $export, 'canEdit' => $this->canEdit(request(), $export)]);
+        return view('exports.show', [
+            'receipt' => $export,
+            'canEdit' => $this->canEdit(request(), $export),
+            'shortage' => Procedure::scalar('fn_export_shortage_count', [$export->Id]),
+        ]);
     }
 
     /**

@@ -62,6 +62,10 @@
             </tr>
         </table>
 
+        @if ($receipt->Status === 'draft' && $shortage > 0)
+        <div class="alert alert-warning no-print">{{ $shortage }} dòng không đủ tồn, chưa thể duyệt</div>
+        @endif
+
         <div class="d-flex flex-wrap gap-2 no-print">
             <a href="{{ route('exports.index') }}" class="btn btn-secondary">Quay lại</a>
             <button type="button" class="btn btn-outline-dark" onclick="window.print()">In phiếu</button>
