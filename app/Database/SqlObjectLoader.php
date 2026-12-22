@@ -42,7 +42,7 @@ class SqlObjectLoader
      */
     public function load(string $dir) : array
     {
-        $files = $this->files($dir);
+        $files = self::orderedFiles($dir);
 
         foreach ($files as $path) {
             // Bỏ BOM, nếu không SQL Server báo lỗi cú pháp
@@ -50,20 +50,21 @@ class SqlObjectLoader
             DB::connection($this->connection)->unprepared($sql);
         }
 
-        return array_keys($files);
+        return array_map(fn ($path) => basename($path, ".sql"), $files);
     }
 
     public function dropAll(string $dir) : void
     {
-        foreach (array_reverse(array_keys($this->files($dir))) as $name) {
+        foreach (array_reverse(self::orderedFiles($dir)) as $path) {
+            $name = basename($path, ".sql");
             DB::connection($this->connection)->unprepared("DROP " . self::typeOf($name) . " IF EXISTS dbo.{$name}");
         }
     }
 
     /**
-     * @return array<string, string> [tên => đường dẫn], đã sắp theo loại rồi theo tên
+     * @return string[] đường dẫn các file .sql, đã sắp theo loại rồi theo tên
      */
-    private function files(string $dir) : array
+    public static function orderedFiles(string $dir) : array
     {
         $files = [];
         foreach (File::allFiles($dir) as $file) {
@@ -75,6 +76,6 @@ class SqlObjectLoader
         $rank = fn (string $name) => [array_search(self::typeOf($name), self::ORDER), $name];
         uksort($files, fn ($a, $b) => $rank($a) <=> $rank($b));
 
-        return $files;
+        return array_values($files);
     }
 }
