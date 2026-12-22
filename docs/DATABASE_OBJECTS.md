@@ -51,7 +51,7 @@ View được đọc qua model chỉ-đọc trong [app/Models/Views/](../app/Mod
 |---|---|---|
 | `vw_product_list` | Sản phẩm kèm tên danh mục, giá trị tồn (`Quantity × ImportPrice`) và trạng thái tồn | `ProductController@index`, `StockController@index`, `DashboardController@index` (tồn thấp), `ReportController@inventory` |
 | `fn_stock_status` | Trả `out` (hết hàng), `low` (dưới tồn tối thiểu) hoặc `ok` | Qua cột `StockStatus` của `vw_product_list` |
-| `sp_product_save` | Thêm / sửa sản phẩm; chặn mã trùng, giá âm, danh mục không tồn tại; không ghi `Quantity` | `ProductController@store`, `ProductController@update` |
+| `sp_product_save` | Thêm / sửa sản phẩm; chặn mã trùng, giá âm, danh mục hoặc sản phẩm không tồn tại; không ghi `Quantity` | `ProductController@store`, `ProductController@update` |
 | `trg_products_delete` | `INSTEAD OF DELETE`: chặn xóa sản phẩm đã có thẻ kho hoặc nằm trong phiếu | `ProductController@destroy` |
 | `tx_category_merge` | Chuyển mọi sản phẩm sang danh mục đích rồi xóa danh mục nguồn | `CategoryController@merge` |
 
@@ -61,7 +61,7 @@ View được đọc qua model chỉ-đọc trong [app/Models/Views/](../app/Mod
 |---|---|---|
 | `vw_import_receipts` | Phiếu nhập kèm tên nhà cung cấp, người lập, người duyệt, số dòng | `ImportReceiptController@index` |
 | `fn_next_receipt_code` | Mã kế tiếp theo số lớn nhất đã có: `PN`, `PX`, `KK` + 5 chữ số | Trong `sp_import_save` (`ImportReceiptController@store`), `sp_export_save` (`ExportReceiptController@store`), `tx_stock_adjust` (`StockController@adjust`); người gọi giữ application lock (`sp_getapplock`) đến `COMMIT` nên không trùng mã |
-| `sp_import_save` | Tạo / sửa phiếu nhập nháp: đầu phiếu, chi tiết (JSON) và tổng tiền trong một transaction | `ImportReceiptController@store`, `ImportReceiptController@update` (qua `StockService::saveImport`) |
+| `sp_import_save` | Tạo / sửa phiếu nhập nháp: đầu phiếu, chi tiết (JSON) và tổng tiền trong một transaction. Người tạo phải còn hoạt động và có vai trò; nhân viên chỉ sửa phiếu do mình tạo; phải có ít nhất một dòng, số lượng > 0, đơn giá ≥ 0 | `ImportReceiptController@store`, `ImportReceiptController@update` (qua `StockService::saveImport`) |
 | `trg_import_receipts_update` | Không cho sửa phiếu đã duyệt / đã hủy, chặn trạng thái lạ, phiếu duyệt phải có người duyệt | Chạy khi `sp_import_save` (`ImportReceiptController@store`, `ImportReceiptController@update`), `tx_import_approve` (`ImportReceiptController@approve`), `sp_receipt_cancel` (`ImportReceiptController@cancel`) cập nhật `ImportReceipts` |
 | `tx_import_approve` | Duyệt phiếu: khóa phiếu rồi sản phẩm, cộng tồn theo tổng từng sản phẩm, ghi thẻ kho | `ImportReceiptController@approve` (qua `StockService::approveImport`) |
 
@@ -71,7 +71,7 @@ View được đọc qua model chỉ-đọc trong [app/Models/Views/](../app/Mod
 |---|---|---|
 | `vw_export_receipts` | Phiếu xuất kèm tên khách hàng, người lập, người duyệt, số dòng | `ExportReceiptController@index` |
 | `fn_export_shortage_count` | Số dòng chi tiết thiếu tồn, xét theo tổng số lượng từng sản phẩm trong phiếu | `ExportReceiptController@show` (cảnh báo); `tx_export_approve` |
-| `sp_export_save` | Tạo / sửa phiếu xuất nháp: đầu phiếu, chi tiết (JSON) và tổng tiền trong một transaction | `ExportReceiptController@store`, `ExportReceiptController@update` (qua `StockService::saveExport`) |
+| `sp_export_save` | Tạo / sửa phiếu xuất nháp: đầu phiếu, chi tiết (JSON) và tổng tiền trong một transaction. Người tạo phải còn hoạt động và có vai trò; nhân viên chỉ sửa phiếu do mình tạo; phải có ít nhất một dòng, số lượng > 0, đơn giá ≥ 0 | `ExportReceiptController@store`, `ExportReceiptController@update` (qua `StockService::saveExport`) |
 | `trg_export_receipts_update` | Như trigger phiếu nhập, trên `ExportReceipts` | Chạy khi `sp_export_save` (`ExportReceiptController@store`, `ExportReceiptController@update`), `tx_export_approve` (`ExportReceiptController@approve`), `sp_receipt_cancel` (`ExportReceiptController@cancel`) cập nhật `ExportReceipts` |
 | `tx_export_approve` | Duyệt phiếu: khóa phiếu rồi sản phẩm, từ chối nếu thiếu tồn, trừ tồn theo tổng từng sản phẩm, ghi thẻ kho | `ExportReceiptController@approve` (qua `StockService::approveExport`) |
 
@@ -90,10 +90,10 @@ View được đọc qua model chỉ-đọc trong [app/Models/Views/](../app/Mod
 | Đối tượng | Mục đích | Ứng dụng gọi |
 |---|---|---|
 | `vw_user_accounts` | Tài khoản kèm vai trò và số phiếu đã lập, không lộ mật khẩu | `UserController@index` |
-| `fn_user_has_role` | 1 nếu tài khoản còn hoạt động và có một trong các vai trò | Trong `tx_import_approve` (`ImportReceiptController@approve`), `tx_export_approve` (`ExportReceiptController@approve`), `tx_stock_adjust` (`StockController@adjust`), `sp_user_save` (`UserController@store`, `UserController@update`), `tx_user_remove` (`UserController@destroy`), `sp_receipt_cancel` (`ImportReceiptController@cancel`, `ExportReceiptController@cancel`), `sp_receipt_delete_draft` (`ImportReceiptController@destroy`, `ExportReceiptController@destroy`) |
-| `sp_user_save` | Thêm / sửa tài khoản; chỉ admin, không tự khóa / tự đổi quyền, chặn email trùng | `UserController@store`, `UserController@update` |
+| `fn_user_has_role` | 1 nếu tài khoản còn hoạt động và có một trong các vai trò | Trong `sp_import_save` (`ImportReceiptController@store`, `ImportReceiptController@update`), `sp_export_save` (`ExportReceiptController@store`, `ExportReceiptController@update`), `tx_import_approve` (`ImportReceiptController@approve`), `tx_export_approve` (`ExportReceiptController@approve`), `tx_stock_adjust` (`StockController@adjust`), `sp_user_save` (`UserController@store`, `UserController@update`), `tx_user_remove` (`UserController@destroy`), `sp_receipt_cancel` (`ImportReceiptController@cancel`, `ExportReceiptController@cancel`), `sp_receipt_delete_draft` (`ImportReceiptController@destroy`, `ExportReceiptController@destroy`) |
+| `sp_user_save` | Thêm / sửa tài khoản; chỉ admin, không tự khóa / tự đổi quyền, chặn email trùng và id không tồn tại | `UserController@store`, `UserController@update` |
 | `trg_users_audit` | Ghi `AuditLogs` khi đổi vai trò, khóa, mở khóa, đổi mật khẩu | Chạy khi `users` bị cập nhật (`UserController@update`, `UserController@destroy`, `AuthController@updatePassword`); xem tại `AuditLogController@index` |
-| `tx_user_remove` | Tài khoản đã có phiếu thì khóa, chưa có thì xóa và ghi nhật ký | `UserController@destroy` |
+| `tx_user_remove` | Khóa dòng tài khoản (`UPDLOCK`), đã có phiếu thì đặt `IsActive = 0`, chưa có thì xóa và ghi nhật ký | `UserController@destroy` |
 
 ### Dùng chung (ngoài 25)
 
@@ -111,9 +111,13 @@ Cài đặt trong [DbSecurity](../app/Database/DbSecurity.php):
   (role sau là thành viên của role trước nên kế thừa quyền).
 - Mỗi role có một database user `WITHOUT LOGIN` (`qlkho_guest`, `qlkho_staff`, `qlkho_manager`, `qlkho_admin`),
   không có mật khẩu.
-- Middleware [UseDatabaseRole](../app/Http/Middleware/UseDatabaseRole.php) chạy `EXECUTE AS USER` theo vai trò người
-  đăng nhập cho mỗi request (sau bước xác thực `auth`) và `REVERT` khi xong. Đặt `DB_ROLE_SWITCH=false` trong `.env` để tắt. Lệnh `artisan`
-  (migrate, seed…) không qua middleware.
+- Middleware [UseDatabaseRole](../app/Http/Middleware/UseDatabaseRole.php) chạy `EXECUTE AS USER` cho mỗi request web và
+  `REVERT` khi xong: chưa đăng nhập (trang đăng nhập, đăng ký) là `qlkho_guest`, đã đăng nhập thì theo vai trò. Ở route có
+  `auth`, Laravel xác thực phiên trước rồi mới đến bước này. Đặt `DB_ROLE_SWITCH=false` trong `.env` để tắt. Lệnh
+  `artisan` (migrate, seed…) không qua middleware.
+- Mỗi request đọc lại `users.IsActive`: tài khoản bị khóa bị đăng xuất ngay ở request kế tiếp, kể cả khi còn phiên hoặc
+  cookie "Ghi nhớ đăng nhập".
+- Mất kết nối giữa request thì request báo lỗi. Laravel không được tự nối lại, vì kết nối mới chạy dưới `dbo`.
 - Procedure, view, trigger và bảng cùng chủ `dbo` nên nhờ **ownership chaining**, role chỉ cần `EXECUTE` / `SELECT`
   trên đối tượng mà không cần quyền ghi bảng.
 
@@ -136,6 +140,40 @@ kể cả với admin.
 | `r_qlkho_manager` | `GRANT EXECUTE` | `sp_product_save`, `tx_category_merge`, `tx_import_approve`, `tx_export_approve`, `sp_receipt_cancel`, `sp_report_import_export`, `tx_stock_adjust`, `fn_opening_stock` |
 | `r_qlkho_admin` | `GRANT SELECT` | `vw_user_accounts`, `AuditLogs` |
 | `r_qlkho_admin` | `GRANT EXECUTE` | `sp_user_save`, `tx_user_remove` |
+
+`db:objects` chỉ cấp thêm quyền. Khi bỏ một quyền khỏi `DbSecurity::MATRIX`, phải gỡ role cũ trước:
+`php artisan tinker --execute="App\Database\DbSecurity::drop();"` rồi `php artisan db:objects`.
+
+### Giới hạn
+
+Mô hình này phân quyền theo **vai trò**, không theo **từng người**.
+
+SQL Server chặn được (kể cả khi mã PHP quên kiểm tra):
+
+- Nhân viên duyệt / hủy phiếu, kiểm kê, sửa danh mục hoặc sửa thẳng `Products.Quantity` (Msg 229).
+- Quản lý gọi `sp_user_save`, `tx_user_remove`, sửa thẳng `users.FK_Role` / `IsActive`, đọc `vw_user_accounts` và `AuditLogs`.
+- Mọi vai trò, kể cả admin, ghi thẳng vào phiếu, thẻ kho, phiếu kiểm kê và nhật ký: chỉ ghi được qua procedure hoặc trigger.
+
+SQL Server không chặn được:
+
+- **Truyền mã của người khác.** Có 4 database user cho 4 mức quyền, không phải mỗi người một user. Procedure nhận mã
+  người dùng qua tham số (`@user_id`, `@actor_id`, `@approver_id`) và tin giá trị ứng dụng truyền vào. Ai chạy được lệnh dưới
+  `qlkho_manager` có thể duyệt phiếu bằng mã của admin; dưới `qlkho_staff` có thể truyền mã của quản lý để sửa phiếu của người khác.
+- **Bảng `users` theo từng dòng.** `qlkho_guest` phải đọc được `users.password` (dạng băm) để đăng nhập, nên mọi vai trò đều đọc được.
+  `qlkho_staff` có `UPDATE (password)` để tự đổi mật khẩu, và quyền theo cột áp dụng cho mọi dòng, kể cả dòng của admin.
+
+Vì sao chấp nhận: 4 database user tạo `WITHOUT LOGIN` nên không ai đăng nhập SQL Server trực tiếp bằng chúng. Muốn chạy lệnh dưới
+các user này phải có sẵn một phiên có quyền `IMPERSONATE` (vd. `dbo`) hoặc lợi dụng lỗi SQL injection của ứng dụng. Việc xác định
+**ai** đang thao tác do ứng dụng làm (phiên đăng nhập Laravel, `AuthController@updatePassword` chỉ sửa tài khoản của chính người
+đó); CSDL giới hạn **vai trò** được làm gì.
+
+Muốn CSDL kiểm soát đến từng người thì có hai hướng:
+
+- Ứng dụng ghi mã người dùng vào `SESSION_CONTEXT` với `@read_only = 1`, sau đó procedure và Row-Level Security đọc mã từ đó thay
+  cho tham số. Hiện `app_user_id` chỉ dùng để ghi nhật ký và không đặt read-only.
+- Tạo cho mỗi người một database user (hoặc login) riêng, procedure lấy danh tính từ `USER_NAME()`.
+
+Viết thêm procedure đổi mật khẩu nhận `@user_id` không giải quyết được, vì người gọi vẫn tự chọn được mã.
 
 ## 5. Demo phân quyền trong SSMS
 

@@ -6,23 +6,48 @@ Laravel 9 + SQL Server 2022. Viết lại từ projectQLKho nhưng **không dùn
 
 ## Cài đặt & chạy
 
-1. SQL Server 2022 (instance mặc định `localhost`, cổng 1433) + driver PHP `pdo_sqlsrv` 5.11.1 cho PHP 8.0
-   (`php_pdo_sqlsrv_80_ts_x64.dll`, `php_sqlsrv_80_ts_x64.dll` trong `C:\xampp\php\ext`, bật trong `php.ini`).
-   `.env`: `DB_CONNECTION=sqlsrv`, `DB_DATABASE=QLKho2`, `DB_USERNAME`/`DB_PASSWORD` để trống = Windows Authentication,
-   `DB_TRUST_SERVER_CERTIFICATE=true`. Tạo 2 database:
+Các lệnh chạy trong thư mục gốc của dự án (chỗ có file `artisan`).
+
+1. Cài phần mềm nền:
+   - PHP 8.0 (XAMPP) và [Composer](https://getcomposer.org/).
+   - SQL Server 2022, kèm công cụ `sqlcmd` (hoặc SSMS để chạy câu lệnh ở bước 4).
+   - Microsoft ODBC Driver 17 hoặc 18 for SQL Server (`pdo_sqlsrv` cần driver này để kết nối).
+   - Driver PHP `pdo_sqlsrv` 5.11.1: chép `php_pdo_sqlsrv_80_ts_x64.dll`, `php_sqlsrv_80_ts_x64.dll` vào `C:\xampp\php\ext`,
+     thêm vào `php.ini` rồi kiểm tra bằng `php -m` (phải thấy `pdo_sqlsrv`):
+     ```
+     extension=php_sqlsrv_80_ts_x64.dll
+     extension=php_pdo_sqlsrv_80_ts_x64.dll
+     ```
+2. Cài thư viện PHP và tạo file cấu hình (`vendor/` và `.env` không nằm trong git):
+   ```
+   composer install
+   copy .env.example .env
+   php artisan key:generate
+   ```
+3. Kiểm tra phần `DB_...` trong `.env`. Giá trị có sẵn dùng cho instance mặc định `localhost`, cổng 1433, database `QLKho2`;
+   `DB_USERNAME` / `DB_PASSWORD` để trống = Windows Authentication; `DB_TRUST_SERVER_CERTIFICATE=true` vì SQL Server cài
+   trên máy dùng chứng chỉ tự ký.
+
+   Nếu SQL Server cài dạng **named instance** (vd. `SQLEXPRESS`): ghi tên instance vào `DB_HOST`, để trống `DB_PORT`, bật dịch vụ
+   **SQL Server Browser**, và dùng đúng tên đó trong `sqlcmd -S` ở bước 4:
+   ```
+   DB_HOST=localhost\SQLEXPRESS
+   DB_PORT=
+   ```
+4. Tạo 2 database (named instance: thay `localhost` bằng `localhost\SQLEXPRESS`):
    ```
    sqlcmd -S localhost -E -C -Q "CREATE DATABASE QLKho2 COLLATE Vietnamese_100_CI_AS; CREATE DATABASE QLKho2_test COLLATE Vietnamese_100_CI_AS"
    ```
-2. Tạo bảng, đối tượng CSDL, database role + dữ liệu mẫu (6 tháng phiếu nhập/xuất). Tài khoản Windows chạy lệnh cần
-   quyền tạo đối tượng, role, user và `EXECUTE AS` (vd. `db_owner`):
+5. Tạo bảng, đối tượng CSDL, database role + dữ liệu mẫu (6 tháng phiếu nhập/xuất). Lệnh này xóa mọi bảng đang có trong
+   `QLKho2`. Tài khoản Windows chạy lệnh cần quyền tạo đối tượng, role, user và `EXECUTE AS` (vd. `db_owner`):
    ```
    php artisan migrate:fresh --seed
    ```
-3. Chạy server rồi mở http://127.0.0.1:8002
+6. Chạy server rồi mở http://127.0.0.1:8002
    ```
    php artisan serve --port=8002
    ```
-4. Chạy test (database `QLKho2_test`, cấu hình trong `phpunit.xml`):
+7. Chạy test (database `QLKho2_test`, cấu hình trong `phpunit.xml`; không đụng dữ liệu của `QLKho2`):
    ```
    php artisan test
    ```
@@ -42,17 +67,8 @@ Laravel 9 + SQL Server 2022. Viết lại từ projectQLKho nhưng **không dùn
 - [docs/MODULES.md](docs/MODULES.md): mô tả 5 module (luồng xử lý, file liên quan, ma trận quyền, danh sách route).
 - [docs/DATABASE_OBJECTS.md](docs/DATABASE_OBJECTS.md): view / function / procedure / trigger / transaction theo thành viên,
   phân quyền ở SQL Server, kịch bản demo SSMS.
-- [docs/report/BaoCao_QLKho2.docx](docs/report/BaoCao_QLKho2.docx) / [.pdf](docs/report/BaoCao_QLKho2.pdf): báo cáo bài tập lớn.
-- Sinh lại báo cáo (cần server đang chạy ở cổng 8002, Python có `python-docx`, `matplotlib`, Microsoft Word để cập nhật mục lục và xuất PDF):
-  ```
-  php vendor/bin/phpunit --log-junit junit.xml
-  php docs/report/scripts/export_data.php . data.json
-  python docs/report/scripts/screenshots.py http://127.0.0.1:8002 docs/report/img
-  python docs/report/scripts/charts.py data.json junit.xml docs/report/img
-  python docs/report/scripts/build_report.py . data.json docs/report/BaoCao_QLKho2.docx
-  powershell -File docs/report/scripts/word_finalize.ps1 -Docx <đường dẫn tuyệt đối .docx> -Pdf <đường dẫn tuyệt đối .pdf>
-  ```
-  (chạy `php artisan test` sẽ làm mới `QLKho2_test`, không đụng dữ liệu mẫu của `QLKho2`)
+- [docs/report/BaoCao_QLKho2.docx](docs/report/BaoCao_QLKho2.docx) / [.pdf](docs/report/BaoCao_QLKho2.pdf): báo cáo **cũ**, viết cho
+  phiên bản chạy MySQL trước đây; không mô tả các đối tượng SQL Server và phân quyền hiện tại.
 
 ## Cấu trúc
 
@@ -64,7 +80,7 @@ app/Http/Controllers/*               Auth, Dashboard, Category, Supplier, Custom
                                      ImportReceipt, ExportReceipt, Report, User, AuditLog
 app/Services/StockService.php        lưu / xóa / duyệt / hủy phiếu bằng cách gọi procedure
 app/Database/                        SqlObjectLoader (nạp database/sql), Procedure (gọi procedure), DbSecurity (phân quyền)
-app/Http/Middleware/UseDatabaseRole  EXECUTE AS USER theo vai trò cho mỗi request
+app/Http/Middleware/UseDatabaseRole  EXECUTE AS USER theo vai trò cho mỗi request, đăng xuất tài khoản bị khóa
 database/sql/tv1..tv5, shared/       mỗi file một view / function / procedure / trigger
 app/Exceptions/BusinessException.php lỗi nghiệp vụ → Handler quay lại trang trước với session('error')
 resources/views/layouts/master       navbar theo role + thông báo success / error / lỗi validate
@@ -100,4 +116,4 @@ theo vai trò nên SQL Server tự chặn thao tác trái quyền. Chi tiết: [
 |---|---|
 | `php artisan db:objects` | Nạp lại `database/sql/**.sql` và cấp lại quyền (sau khi sửa file `.sql`) |
 | `php artisan db:export-objects storage/app/doi-tuong.sql` | Gộp mọi đối tượng và lệnh phân quyền thành một file chạy được trong SSMS |
-| `DB_ROLE_SWITCH` (`.env`) | Mặc định `true`; `false` = không `EXECUTE AS`, truy vấn chạy bằng tài khoản kết nối |
+| `DB_ROLE_SWITCH` (`.env`) | Mặc định `true`; `false` = không `EXECUTE AS`, truy vấn chạy bằng tài khoản kết nối (tài khoản bị khóa vẫn bị đăng xuất) |
