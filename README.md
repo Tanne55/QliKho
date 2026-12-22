@@ -64,25 +64,45 @@ Các lệnh chạy trong thư mục gốc của dự án (chỗ có file `artisa
 
 ## Đóng gói bài nộp
 
-Điền `ma_nhom`, `ma_lop` trong `docs/report/hqtcsdl/thong-tin-nhom.json`, commit mọi thay đổi, rồi chạy trong thư mục gốc:
+Làm lần lượt theo thứ tự dưới đây, các lệnh chạy trong thư mục gốc. Cần làm xong phần "Cài đặt & chạy", có thêm Python 3 với
+thư viện `python-docx` (`pip install python-docx`) và Microsoft Word.
 
-```
-powershell -ExecutionPolicy Bypass -File tools\dong_goi.ps1
-```
+1. Điền **toàn bộ** `docs/report/hqtcsdl/thong-tin-nhom.json`: `ma_nhom`, `ma_lop`, và `ma_sv`, `ho_ten` của cả 5 thành viên.
+   Còn thiếu mục nào thì bước 5 dừng.
+2. Tạo dữ liệu cho hai bảng còn trống (phiếu kiểm kê và nhật ký tài khoản). Chạy server, mở web và đăng nhập `admin@qlkho.test`:
+   - Vào **Tồn kho**, mở một sản phẩm, nhập số lượng thực tế khác số tồn rồi bấm **Kiểm kê** (làm 1–2 lần).
+   - Vào **Người dùng**, đổi vai trò hoặc khóa rồi mở khóa một tài khoản phụ (không phải 3 tài khoản mẫu ở bảng trên).
 
-`dong_goi.ps1` tạo `<Mã nhóm>_<Mã lớp>_CodeUngDung.zip` và `_DoiTuongCSDL.sql` trong `nop/` (muốn thư mục khác thì ghi thêm
-đường dẫn ở cuối lệnh), rồi báo tệp nào trong 5 tệp nộp còn thiếu và cách tạo.
+   Không thêm hay gộp sản phẩm, danh mục để số liệu trong báo cáo vẫn đúng. Sau bước này không chạy lại
+   `php artisan migrate:fresh`, vì lệnh đó xóa dữ liệu vừa tạo.
+3. Commit mọi thay đổi (thư mục `nop/` không nằm trong git).
+4. Xuất code CSDL (bảng và dữ liệu, lấy từ database `QLKho2`, chỉ đọc database):
 
-Code CSDL (bảng và dữ liệu, lấy từ database `QLKho2`) được xuất riêng, chỉ đọc database:
+   ```
+   powershell -ExecutionPolicy Bypass -File tools\xuat_csdl.ps1
+   ```
 
-```
-powershell -ExecutionPolicy Bypass -File tools\xuat_csdl.ps1
-```
+   Lệnh tạo `nop/<Mã nhóm>_<Mã lớp>_CSDL.sql` (tham số khác: `-Database`, `-OutDir`, `-Server localhost\SQLEXPRESS`).
+   Tệp không chứa `remember_token` và dữ liệu của `personal_access_tokens`, `password_resets`, `failed_jobs`. Trên máy khác:
+   tạo database trống collation `Vietnamese_100_CI_AS`, chạy `_CSDL.sql` rồi `_DoiTuongCSDL.sql`
+   (bằng `sqlcmd` thì thêm `-x`).
+5. Tạo báo cáo Word và PDF. Trước khi chạy, đóng Word và tệp PDF của báo cáo nếu đang mở. Lệnh đầu ghép tệp `.docx`, lệnh
+   sau mở bằng Word để cập nhật mục lục và xuất PDF. Thay `<Mã nhóm>_<Mã lớp>` bằng mã đã điền ở bước 1:
 
-Lệnh tạo `nop/<Mã nhóm>_<Mã lớp>_CSDL.sql` (tham số khác: `-Database`, `-OutDir`, `-Server localhost\SQLEXPRESS`).
-Tệp không chứa `remember_token` và dữ liệu của `personal_access_tokens`, `password_resets`, `failed_jobs`. Trên máy khác:
-tạo database trống collation `Vietnamese_100_CI_AS`, chạy `_CSDL.sql` rồi `_DoiTuongCSDL.sql`
-(bằng `sqlcmd` thì thêm `-x`).
+   ```
+   python docs/report/scripts/build_hqtcsdl.py --nop nop
+   powershell -ExecutionPolicy Bypass -File docs\report\scripts\word_finalize.ps1 "nop\<Mã nhóm>_<Mã lớp>_BaoCao.docx" "nop\<Mã nhóm>_<Mã lớp>_BaoCao.pdf"
+   ```
+
+6. Đóng gói, chạy sau cùng:
+
+   ```
+   powershell -ExecutionPolicy Bypass -File tools\dong_goi.ps1
+   ```
+
+   `dong_goi.ps1` tạo `<Mã nhóm>_<Mã lớp>_CodeUngDung.zip` (mã nguồn của commit hiện tại) và `_DoiTuongCSDL.sql` trong `nop/`
+   (muốn thư mục khác thì ghi thêm đường dẫn ở cuối lệnh, và dùng cùng thư mục đó ở bước 4 và 5), rồi kiểm tra đủ 5 tệp nộp.
+   Tệp nào còn thiếu thì script báo cách tạo.
 
 ## Tài liệu
 
