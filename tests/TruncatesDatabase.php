@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -12,8 +13,6 @@ use RuntimeException;
  */
 trait TruncatesDatabase
 {
-    private static bool $migrated = false;
-
     protected function setUpTruncatesDatabase() : void
     {
         // Chặn xóa nhầm CSDL thật (vd. khi config đã cache nên phpunit.xml không có tác dụng)
@@ -21,9 +20,10 @@ trait TruncatesDatabase
             throw new RuntimeException("Chỉ được chạy test trên CSDL *_test, đang là " . DB::getDatabaseName());
         }
 
-        if (! self::$migrated) {
+        // Cờ dùng chung: static khai trong trait sẽ bị tách riêng cho từng class dùng trait
+        if (! RefreshDatabaseState::$migrated) {
             Artisan::call("migrate:fresh");
-            self::$migrated = true;
+            RefreshDatabaseState::$migrated = true;
         }
 
         $this->truncateAllTables();
