@@ -21,7 +21,7 @@ Danh sách view / function / procedure / trigger, ma trận quyền ở tầng C
 - **Backend:** Laravel 9 (PHP 8.0), mô hình MVC. Xác thực bằng **session** (`Auth::attempt`, cookie `laravel_session`), có CSRF token trong mọi form.
 - **Frontend:** Blade render đầy đủ dữ liệu ngay trên server, Bootstrap 5.3.8 qua CDN. Không dùng `fetch`, không có thư mục `public/js`.
 - **CSDL:** SQL Server 2022 `QLKho2` (test dùng `QLKho2_test`). Bảng đặt tên PascalCase, khóa chính `Id`, khóa ngoại `FK_xxx`, timestamp `CreatedAt/UpdatedAt` (riêng bảng `users` giữ mặc định Laravel + thêm `FK_Role`, `Phone`, `IsActive`).
-- **Xử lý trong CSDL:** tồn kho, thẻ kho và trạng thái phiếu do procedure / trigger trong [database/sql/](../database/sql/) thực hiện; PHP chỉ truyền tham số. Danh sách đọc từ view. Bảng `StockAdjustments` (phiếu kiểm kê) và `AuditLogs` (nhật ký tài khoản) phục vụ các đối tượng này.
+- **Xử lý trong CSDL:** tồn kho, thẻ kho và trạng thái phiếu do procedure / trigger trong [database/sql/](../database/sql/) thực hiện; PHP chỉ truyền tham số. Danh sách sản phẩm, tồn kho, phiếu và người dùng đọc từ view. Bảng `StockAdjustments` (phiếu kiểm kê) và `AuditLogs` (nhật ký tài khoản) phục vụ các đối tượng này.
 - **Phân quyền 2 tầng:** middleware `role:` của Laravel và database role của SQL Server (`EXECUTE AS USER`).
 - **Một kho:** không có bảng `Warehouses`, `Stocks`, `Transfers`. Tồn hiện tại nằm ở cột `Products.Quantity`.
 - **Kết quả trả về:** thành công → `redirect()->route(...)->with('success', '...')`; lỗi nghiệp vụ → `back()->with('error', '...')`; lỗi validate → Laravel tự quay lại form kèm `$errors` và `old()`.
@@ -31,11 +31,12 @@ Danh sách view / function / procedure / trigger, ma trận quyền ở tầng C
 ```mermaid
 flowchart LR
     A[Trình duyệt mở /products<br/>hoặc submit form] --> B[routes/web.php<br/>Route::resource]
-    B --> U[UseDatabaseRole<br/>EXECUTE AS USER theo vai trò]
-    U --> C{auth<br/>role:admin,manager}
+    B --> C{auth}
     C -- chưa đăng nhập --> L[redirect /login]
-    C -- sai quyền --> X[abort 403<br/>errors/403.blade.php]
-    C -- hợp lệ --> G[Controller<br/>validate]
+    C -- đã đăng nhập --> U[UseDatabaseRole<br/>EXECUTE AS USER theo vai trò]
+    U --> K{role:admin,manager}
+    K -- sai quyền --> X[abort 403<br/>errors/403.blade.php]
+    K -- hợp lệ --> G[Controller<br/>validate]
     G --> H[StockService / Procedure::call<br/>EXEC procedure]
     G --> I[Model Eloquent / DB<br/>bảng và view]
     H --> D[(SQL Server<br/>procedure + trigger)]
@@ -54,7 +55,7 @@ flowchart LR
 | [routes/api.php](../routes/api.php) | Để trống (bản này không dùng API). |
 | [app/Exceptions/Handler.php](../app/Exceptions/Handler.php) | `BusinessException` → quay lại trang trước với `session('error')` và giữ dữ liệu đã nhập; `QueryException` mang lỗi 50000 (trigger chặn câu lệnh Eloquent) cũng báo đúng thông báo đó; lỗi khóa ngoại / unique SQL 23000 → "Không thể thực hiện vì dữ liệu đang được sử dụng ở nơi khác". |
 | [app/Exceptions/BusinessException.php](../app/Exceptions/BusinessException.php) | Exception cho lỗi nghiệp vụ (không đủ tồn, phiếu không còn nháp…). |
-| [app/Database/Procedure.php](../app/Database/Procedure.php) | Gọi procedure / function (kể cả tham số `OUTPUT`); đổi `THROW 50000` thành `BusinessException`; từ chối gọi trong `DB::transaction`. |
+| [app/Database/Procedure.php](../app/Database/Procedure.php) | Gọi procedure / function (kể cả tham số `OUTPUT`); đổi `THROW 50000` thành `BusinessException`; riêng `Procedure::call` từ chối chạy trong `DB::transaction`. |
 | [app/Database/SqlObjectLoader.php](../app/Database/SqlObjectLoader.php) | Nạp `database/sql/**.sql` theo thứ tự function → view → procedure → trigger. |
 | [app/Database/DbSecurity.php](../app/Database/DbSecurity.php) | Ma trận quyền → database role / user, `GRANT`, `DENY`. |
 | [app/Http/Middleware/UseDatabaseRole.php](../app/Http/Middleware/UseDatabaseRole.php) | `EXECUTE AS USER` theo vai trò cho mỗi request, `REVERT` khi xong. |
@@ -68,7 +69,7 @@ Cột **Tầng CSDL** là quyền tối thiểu SQL Server đòi hỏi (chi ti�
 
 | Chức năng | admin | manager | staff | Tầng CSDL |
 |-----------|:-----:|:-------:|:-----:|-----------|
-| Đăng nhập, đăng ký | ✔ | ✔ | ✔ | `guest`: `SELECT users, Roles`; `EXECUTE sp_user_register` |
+| Đăng nhập, đăng ký | ✔ | ✔ | ✔ | `guest`: `SELECT users, Roles`; `UPDATE (remember_token, updated_at) ON users`; `EXECUTE sp_user_register` |
 | Đổi mật khẩu | ✔ | ✔ | ✔ | `staff`: `UPDATE (password) ON users` |
 | Xem tổng quan, tồn kho / thẻ kho | ✔ | ✔ | ✔ | `staff`: `SELECT` bảng và view kho |
 | Xem danh mục (sản phẩm, danh mục, NCC, KH) | ✔ | ✔ | ✔ | `staff`: `SELECT` |
@@ -76,9 +77,9 @@ Cột **Tầng CSDL** là quyền tối thiểu SQL Server đòi hỏi (chi ti�
 | Thêm / sửa sản phẩm, gộp danh mục, kiểm kê | ✔ | ✔ | ✘ | `manager`: `EXECUTE sp_product_save, tx_category_merge, tx_stock_adjust` |
 | Xóa sản phẩm | ✔ | ✔ | ✘ | `manager`: `DELETE ON Products` |
 | Tạo phiếu nhập / xuất (nháp) | ✔ | ✔ | ✔ | `staff`: `EXECUTE sp_import_save, sp_export_save` |
-| Sửa / xóa phiếu nháp | ✔ (mọi phiếu) | ✔ (mọi phiếu) | chỉ phiếu do mình tạo | `staff`: `EXECUTE` procedure lưu / `sp_receipt_delete_draft` (procedure xóa kiểm tra người tạo) |
+| Sửa / xóa phiếu nháp | ✔ (mọi phiếu) | ✔ (mọi phiếu) | chỉ phiếu do mình tạo | `staff`: `EXECUTE sp_import_save, sp_export_save, sp_receipt_delete_draft`. Procedure xóa tự kiểm tra người tạo; khi sửa chỉ controller (`canEdit()`) kiểm tra |
 | Duyệt / hủy phiếu | ✔ | ✔ | ✘ | `manager`: `EXECUTE tx_import_approve, tx_export_approve, sp_receipt_cancel` |
-| Báo cáo | ✔ | ✔ | ✘ | `manager`: `EXECUTE sp_report_import_export, fn_opening_stock` |
+| Báo cáo | ✔ | ✔ | ✘ | `manager`: `EXECUTE sp_report_import_export` (nhập – xuất – tồn), `fn_opening_stock` (thẻ kho). Báo cáo tồn kho và top sản phẩm chỉ bị chặn bởi middleware `role:` (`staff` đã `SELECT` được dữ liệu) |
 | Quản lý người dùng, xem nhật ký | ✔ | ✘ | ✘ | `admin`: `EXECUTE sp_user_save, tx_user_remove`; `SELECT vw_user_accounts, AuditLogs` |
 
 ---
@@ -131,6 +132,7 @@ Cung cấp giao diện quản trị (navbar + nội dung) theo đúng mẫu proj
 | `products/`, `categories/`, `suppliers/`, `customers/` | `/products`… | CRUD danh mục. |
 | `reports/` | `/reports`, `/reports/import-export`, `/reports/stock-card`, `/reports/top-products` | 4 báo cáo (admin, manager). |
 | `users/` | `/users` | Quản lý người dùng (admin). |
+| `audit-logs/` | `/audit-logs` | Nhật ký thay đổi tài khoản (admin). |
 
 ### Ghi chú
 - Ẩn/hiện nút bằng `@if` trong Blade chỉ để trải nghiệm; middleware `role:` và `canEdit()` trong controller mới là chốt chặn thật.

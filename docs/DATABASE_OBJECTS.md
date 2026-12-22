@@ -41,7 +41,7 @@ WHERE is_ms_shipped = 0 AND type IN ('V','P','FN','IF','TF','TR')
 ## 3. Mục đích và nơi ứng dụng gọi
 
 `Controller@hàm` là nơi ứng dụng web dùng đối tượng. Trigger không được gọi trực tiếp: cột này ghi thao tác làm nó chạy.
-Danh sách đọc view qua model chỉ-đọc trong [app/Models/Views/](../app/Models/Views/); procedure và function gọi qua
+View được đọc qua model chỉ-đọc trong [app/Models/Views/](../app/Models/Views/) (báo cáo tồn kho và thống kê theo tháng dùng `DB::table`); procedure và function gọi qua
 [App\Database\Procedure](../app/Database/Procedure.php); phiếu kho đi qua
 [StockService](../app/Services/StockService.php).
 
@@ -60,9 +60,9 @@ Danh sách đọc view qua model chỉ-đọc trong [app/Models/Views/](../app/M
 | Đối tượng | Mục đích | Ứng dụng gọi |
 |---|---|---|
 | `vw_import_receipts` | Phiếu nhập kèm tên nhà cung cấp, người lập, người duyệt, số dòng | `ImportReceiptController@index` |
-| `fn_next_receipt_code` | Mã kế tiếp theo số lớn nhất đã có: `PN`, `PX`, `KK` + 5 chữ số | Trong `sp_import_save`, `sp_export_save`, `tx_stock_adjust`; người gọi giữ application lock (`sp_getapplock`) đến `COMMIT` nên không trùng mã |
+| `fn_next_receipt_code` | Mã kế tiếp theo số lớn nhất đã có: `PN`, `PX`, `KK` + 5 chữ số | Trong `sp_import_save` (`ImportReceiptController@store`), `sp_export_save` (`ExportReceiptController@store`), `tx_stock_adjust` (`StockController@adjust`); người gọi giữ application lock (`sp_getapplock`) đến `COMMIT` nên không trùng mã |
 | `sp_import_save` | Tạo / sửa phiếu nhập nháp: đầu phiếu, chi tiết (JSON) và tổng tiền trong một transaction | `ImportReceiptController@store`, `ImportReceiptController@update` (qua `StockService::saveImport`) |
-| `trg_import_receipts_update` | Không cho sửa phiếu đã duyệt / đã hủy, chặn trạng thái lạ, phiếu duyệt phải có người duyệt | Chạy khi `sp_import_save`, `tx_import_approve`, `sp_receipt_cancel` cập nhật `ImportReceipts` |
+| `trg_import_receipts_update` | Không cho sửa phiếu đã duyệt / đã hủy, chặn trạng thái lạ, phiếu duyệt phải có người duyệt | Chạy khi `sp_import_save` (`ImportReceiptController@store`, `ImportReceiptController@update`), `tx_import_approve` (`ImportReceiptController@approve`), `sp_receipt_cancel` (`ImportReceiptController@cancel`) cập nhật `ImportReceipts` |
 | `tx_import_approve` | Duyệt phiếu: khóa phiếu rồi sản phẩm, cộng tồn theo tổng từng sản phẩm, ghi thẻ kho | `ImportReceiptController@approve` (qua `StockService::approveImport`) |
 
 ### TV3 – Phiếu xuất
@@ -72,7 +72,7 @@ Danh sách đọc view qua model chỉ-đọc trong [app/Models/Views/](../app/M
 | `vw_export_receipts` | Phiếu xuất kèm tên khách hàng, người lập, người duyệt, số dòng | `ExportReceiptController@index` |
 | `fn_export_shortage_count` | Số dòng chi tiết thiếu tồn, xét theo tổng số lượng từng sản phẩm trong phiếu | `ExportReceiptController@show` (cảnh báo); `tx_export_approve` |
 | `sp_export_save` | Tạo / sửa phiếu xuất nháp: đầu phiếu, chi tiết (JSON) và tổng tiền trong một transaction | `ExportReceiptController@store`, `ExportReceiptController@update` (qua `StockService::saveExport`) |
-| `trg_export_receipts_update` | Như trigger phiếu nhập, trên `ExportReceipts` | Chạy khi `sp_export_save`, `tx_export_approve`, `sp_receipt_cancel` cập nhật `ExportReceipts` |
+| `trg_export_receipts_update` | Như trigger phiếu nhập, trên `ExportReceipts` | Chạy khi `sp_export_save` (`ExportReceiptController@store`, `ExportReceiptController@update`), `tx_export_approve` (`ExportReceiptController@approve`), `sp_receipt_cancel` (`ExportReceiptController@cancel`) cập nhật `ExportReceipts` |
 | `tx_export_approve` | Duyệt phiếu: khóa phiếu rồi sản phẩm, từ chối nếu thiếu tồn, trừ tồn theo tổng từng sản phẩm, ghi thẻ kho | `ExportReceiptController@approve` (qua `StockService::approveExport`) |
 
 ### TV4 – Tồn kho, Báo cáo
@@ -90,7 +90,7 @@ Danh sách đọc view qua model chỉ-đọc trong [app/Models/Views/](../app/M
 | Đối tượng | Mục đích | Ứng dụng gọi |
 |---|---|---|
 | `vw_user_accounts` | Tài khoản kèm vai trò và số phiếu đã lập, không lộ mật khẩu | `UserController@index` |
-| `fn_user_has_role` | 1 nếu tài khoản còn hoạt động và có một trong các vai trò | Trong `tx_import_approve`, `tx_export_approve`, `tx_stock_adjust`, `sp_user_save`, `tx_user_remove`, `sp_receipt_cancel`, `sp_receipt_delete_draft` |
+| `fn_user_has_role` | 1 nếu tài khoản còn hoạt động và có một trong các vai trò | Trong `tx_import_approve` (`ImportReceiptController@approve`), `tx_export_approve` (`ExportReceiptController@approve`), `tx_stock_adjust` (`StockController@adjust`), `sp_user_save` (`UserController@store`, `UserController@update`), `tx_user_remove` (`UserController@destroy`), `sp_receipt_cancel` (`ImportReceiptController@cancel`, `ExportReceiptController@cancel`), `sp_receipt_delete_draft` (`ImportReceiptController@destroy`, `ExportReceiptController@destroy`) |
 | `sp_user_save` | Thêm / sửa tài khoản; chỉ admin, không tự khóa / tự đổi quyền, chặn email trùng | `UserController@store`, `UserController@update` |
 | `trg_users_audit` | Ghi `AuditLogs` khi đổi vai trò, khóa, mở khóa, đổi mật khẩu | Chạy khi `users` bị cập nhật (`UserController@update`, `UserController@destroy`, `AuthController@updatePassword`); xem tại `AuditLogController@index` |
 | `tx_user_remove` | Tài khoản đã có phiếu thì khóa, chưa có thì xóa và ghi nhật ký | `UserController@destroy` |
@@ -112,7 +112,7 @@ Cài đặt trong [DbSecurity](../app/Database/DbSecurity.php):
 - Mỗi role có một database user `WITHOUT LOGIN` (`qlkho_guest`, `qlkho_staff`, `qlkho_manager`, `qlkho_admin`),
   không có mật khẩu.
 - Middleware [UseDatabaseRole](../app/Http/Middleware/UseDatabaseRole.php) chạy `EXECUTE AS USER` theo vai trò người
-  đăng nhập ở đầu mỗi request và `REVERT` khi xong. Đặt `DB_ROLE_SWITCH=false` trong `.env` để tắt. Lệnh `artisan`
+  đăng nhập cho mỗi request (sau bước xác thực `auth`) và `REVERT` khi xong. Đặt `DB_ROLE_SWITCH=false` trong `.env` để tắt. Lệnh `artisan`
   (migrate, seed…) không qua middleware.
 - Procedure, view, trigger và bảng cùng chủ `dbo` nên nhờ **ownership chaining**, role chỉ cần `EXECUTE` / `SELECT`
   trên đối tượng mà không cần quyền ghi bảng.
