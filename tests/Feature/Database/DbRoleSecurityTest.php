@@ -14,11 +14,13 @@ use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\LostConnectionException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
+use PDOException;
 use RuntimeException;
 use Tests\TestCase;
 use Tests\TruncatesDatabase;
@@ -181,6 +183,7 @@ class DbRoleSecurityTest extends TestCase
     public function test_user_without_role_is_logged_out() : void
     {
         $this->post('/login', ['email' => $this->staff->email, 'password' => 'password'])->assertRedirect('/');
+        $token = csrf_token();
         $this->staff->update(['FK_Role' => null]);
 
         // Bỏ user đã nạp ở request trước, request sau đọc lại từ session
@@ -188,11 +191,112 @@ class DbRoleSecurityTest extends TestCase
         $this->get('/stocks')
             ->assertRedirect('/login')
             ->assertSessionHas('error', 'Tài khoản chưa được phân quyền');
+        $this->assertNotSame($token, csrf_token());
         $this->assertSame('dbo', $this->dbUser());
 
         Auth::forgetGuards();
         $this->assertGuest();
         $this->get('/stocks')->assertRedirect('/login')->assertSessionMissing('error');
+    }
+
+    public function test_locked_user_is_logged_out() : void
+    {
+        $this->post('/login', ['email' => $this->staff->email, 'password' => 'password', 'remember' => '1'])->assertRedirect('/');
+        $token = csrf_token();
+        $this->staff->update(['IsActive' => false]);
+
+        // Guard còn giữ user nạp trước khi bị khóa: trạng thái phải đọc lại từ CSDL
+        $this->get('/stocks')
+            ->assertRedirect('/login')
+            ->assertSessionHas('error', 'Tài khoản đã bị khóa, vui lòng liên hệ quản trị viên');
+        $this->assertNotSame($token, csrf_token());
+        $this->assertSame('dbo', $this->dbUser());
+
+        Auth::forgetGuards();
+        $this->assertGuest();
+        $this->get('/stocks')->assertRedirect('/login')->assertSessionMissing('error');
+    }
+
+    public function test_locked_user_cannot_return_with_remember_cookie() : void
+    {
+        $response = $this->post('/login', ['email' => $this->manager->email, 'password' => 'password', 'remember' => '1']);
+        $cookie = $response->getCookie(Auth::guard()->getRecallerName());
+        $this->manager->update(['IsActive' => false]);
+
+        // Phiên hết hạn, chỉ còn cookie "Ghi nhớ đăng nhập"
+        session()->flush();
+        Auth::forgetGuards();
+        $this->withCookie($cookie->getName(), $cookie->getValue())->post('/categories', ['Name' => 'Linh kiện'])
+            ->assertRedirect('/login')
+            ->assertSessionHas('error', 'Tài khoản đã bị khóa, vui lòng liên hệ quản trị viên');
+        $this->assertSame(0, Category::count());
+
+        Auth::forgetGuards();
+        $this->get('/stocks')->assertRedirect('/login')->assertSessionMissing('error');
+    }
+
+    public function test_lost_connection_fails_instead_of_running_as_dbo() : void
+    {
+        $losses = [
+            'mất kết nối' => fn () => DB::disconnect(),
+            'lỗi khi chạy truy vấn' => fn () => DB::connection()->setPdo(fn () => throw new PDOException('Communication link failure')),
+            'trong transaction' => fn () => DB::transaction(function () {
+                DB::disconnect();
+                DB::select('SELECT 1 AS n');
+            }),
+        ];
+        $lose = null;
+        Route::middleware(['web', 'auth'])->get('/_test/lost', function () use (&$lose) {
+            $lose();
+            return $this->dbUser();
+        });
+        Route::middleware(['web', 'auth'])->get('/_test/db-user', fn () => DB::transaction(fn () => $this->dbUser()));
+
+        foreach ($losses as $name => $lose) {
+            $response = $this->actingAs($this->staff)->get('/_test/lost');
+            $this->assertSame(500, $response->getStatusCode(), "{$name}: chạy tiếp dưới {$response->getContent()}");
+            $this->assertInstanceOf(LostConnectionException::class, $response->exception, $name);
+
+            // Request sau trong cùng tiến trình kết nối lại bình thường
+            $this->assertSame(0, DB::transactionLevel(), $name);
+            $this->assertSame('dbo', $this->dbUser(), $name);
+            $this->get('/_test/db-user')->assertOk()->assertSee('qlkho_staff');
+        }
+    }
+
+    public function test_connection_reconnects_normally_after_request() : void
+    {
+        Route::middleware('web')->get('/_test/ok', fn () => 'ok');
+        Route::middleware(['web', 'auth'])->get('/_test/boom', fn () => throw new RuntimeException('lỗi gốc'));
+
+        $this->get('/_test/ok')->assertOk();
+        DB::disconnect();
+        $this->assertSame('dbo', $this->dbUser());
+
+        $this->actingAs($this->staff)->get('/_test/boom')->assertStatus(500);
+        DB::disconnect();
+        $this->assertSame('dbo', $this->dbUser());
+    }
+
+    public function test_audit_actor_survives_failed_first_revert() : void
+    {
+        // Lần đọc vai trò đầu tiên (dưới qlkho_guest) làm câu REVERT báo lỗi, middleware phải bỏ kết nối
+        $done = false;
+        Role::retrieved(function () use (&$done) {
+            if (!$done) {
+                $done = true;
+                DB::unprepared("REVERT; EXECUTE AS USER = N'qlkho_guest' WITH NO REVERT;");
+            }
+        });
+
+        $this->actingAs($this->admin->fresh())->put("/users/{$this->staff->id}", [
+            'name' => $this->staff->name,
+            'email' => $this->staff->email,
+            'FK_Role' => $this->staff->FK_Role,
+        ])->assertSessionHas('success');
+
+        $this->assertTrue($done);
+        $this->assertEquals($this->admin->id, AuditLog::where('Action', 'locked')->firstOrFail()->FK_Actor);
     }
 
     public function test_unknown_role_code_is_never_executed() : void

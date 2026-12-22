@@ -3,7 +3,9 @@
 namespace App\Http\Middleware;
 
 use App\Models\Role;
+use App\Models\User;
 use Closure;
+use Illuminate\Database\LostConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -26,30 +28,77 @@ class UseDatabaseRole
 
     public function handle(Request $request, Closure $next)
     {
-        if (!config("qlkho.db_role_switch")) {
-            $this->setAppUser(Auth::id());
-            return $next($request);
-        }
+        $switch = config("qlkho.db_role_switch");
 
         // Chưa biết là ai: đọc tài khoản và vai trò với quyền thấp nhất
-        $this->executeAs(self::GUEST);
-        try {
-            $user = Auth::user();
-            $this->setAppUser($user?->id);
-            $dbUser = $user ? (self::DB_USERS[$user->role?->Code] ?? null) : self::GUEST;
-        } finally {
-            $this->revert();
+        [$userId, $active, $dbUser] = $switch ? $this->runAs(self::GUEST, fn () => $this->account()) : $this->account();
+
+        if (!$active) {
+            return $this->forceLogout($request, "Tài khoản đã bị khóa, vui lòng liên hệ quản trị viên");
+        }
+
+        if (!$switch) {
+            $this->setAppUser($userId);
+            return $next($request);
         }
 
         if ($dbUser === null) {
-            Auth::logout();
-            return redirect()->route("login")->with("error", "Tài khoản chưa được phân quyền");
+            return $this->forceLogout($request, "Tài khoản chưa được phân quyền");
         }
 
-        $this->executeAs($dbUser);
-        try {
+        return $this->runAs($dbUser, function () use ($request, $next, $userId) {
+            // Đặt ở đây, không đặt ở bước đọc tài khoản: SESSION_CONTEXT mất nếu kết nối phải mở lại giữa hai bước
+            $this->setAppUser($userId);
             return $next($request);
+        });
+    }
+
+    /**
+     * @return array{?int, bool, ?string} [id người dùng, còn hoạt động, database user (null = không có vai trò hợp lệ)]
+     */
+    private function account() : array
+    {
+        $user = Auth::user();
+
+        if (!$user) {
+            return [null, true, self::GUEST];
+        }
+
+        // Đọc lại từ CSDL: user trong guard có thể được nạp trước khi tài khoản bị khóa
+        $active = (bool) User::whereKey($user->id)->value("IsActive");
+
+        return [$user->id, $active, self::DB_USERS[$user->role?->Code] ?? null];
+    }
+
+    /**
+     * Lối ra chung cho tài khoản bị khóa hoặc không còn vai trò.
+     */
+    private function forceLogout(Request $request, string $message)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route("login")->with("error", $message);
+    }
+
+    /**
+     * Chạy $callback dưới database user rồi trả lại dbo.
+     */
+    private function runAs(string $dbUser, Closure $callback)
+    {
+        $this->executeAs($dbUser);
+
+        // Kết nối mở lại sẽ là dbo: mất kết nối giữa chừng thì báo lỗi, không để Laravel tự nối lại rồi chạy tiếp
+        DB::connection()->setReconnector(function () {
+            throw new LostConnectionException("Mất kết nối CSDL khi đang chạy dưới database user theo vai trò");
+        });
+
+        try {
+            return $callback();
         } finally {
+            // Như DatabaseManager; trả lại trước REVERT để REVERT và request sau nối lại được
+            DB::connection()->setReconnector(fn ($connection) => DB::reconnect($connection->getNameWithReadWriteType()));
             $this->revert();
         }
     }

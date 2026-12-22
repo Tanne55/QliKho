@@ -53,6 +53,19 @@ class WebFlowTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_locking_ends_open_session() : void
+    {
+        $this->post('/login', ['email' => $this->staff->email, 'password' => 'password'])->assertRedirect('/');
+        $this->get('/stocks')->assertOk();
+
+        $this->staff->update(['IsActive' => false]);
+
+        $this->get('/stocks')
+            ->assertRedirect('/login')
+            ->assertSessionHas('error', 'Tài khoản đã bị khóa, vui lòng liên hệ quản trị viên');
+        $this->assertGuest();
+    }
+
     public function test_role_middleware_limits_pages() : void
     {
         $this->actingAs($this->staff)->get('/categories')->assertOk();
