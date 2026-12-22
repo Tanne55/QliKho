@@ -12,6 +12,8 @@ Cú pháp Markdown được hiểu (mọi cú pháp khác bị báo lỗi kèm t
     | a | b |             bảng, dòng thứ hai là |---|---|
     ![chú thích](img/ten.png)     đứng riêng một dòng; chú thích không dùng ** hay `
     {{sql:tv1/vw_product_list}}   chèn nguyên văn database/sql/tv1/vw_product_list.sql
+    ```sql ... ```        câu lệnh gọi đối tượng, in nguyên văn, không đánh số mã nguồn
+                          (mã tạo đối tượng phải dùng {{sql:...}}, không chép vào đây)
 """
 import argparse
 import codecs
@@ -48,7 +50,7 @@ SQL = re.compile(r"\{\{sql:([\w-]+/[\w-]+)\}\}")
 SEPARATOR = re.compile(r"\|(\s*:?-+:?\s*\|)+")
 UNSUPPORTED_LINE = (
     (r"\s", "thụt đầu dòng (gạch đầu dòng lồng nhau, khối mã) không được hỗ trợ"),
-    (r"```|~~~", "khối ``` không được hỗ trợ; dùng {{sql:...}} để chèn mã SQL"),
+    (r"~~~", "khối ~~~ không được hỗ trợ; dùng ```sql"),
     (r">", "trích dẫn > không được hỗ trợ"),
     (r"(-{3,}|\*{3,}|_{3,}|={3,})\s*$", "đường kẻ ngang không được hỗ trợ"),
     (r"(?=[^-]*-)(?=[^|:]*[|:])[|:\- ]+$", "bảng phải bắt đầu và kết thúc mỗi dòng bằng |"),
@@ -85,6 +87,24 @@ def cells_of(line):
     return [c.strip() for c in line[1:-1].split("|")]
 
 
+def parse_fence(lines, start):
+    """Đọc khối mở ở lines[start]. Trả về (dòng kế tiếp, mã, số dòng lỗi, lỗi)."""
+    end = next((j for j in range(start + 1, len(lines)) if lines[j].rstrip() == "```"), None)
+    if end is None:
+        return len(lines), None, start + 1, "khối ``` chưa được đóng bằng một dòng ```"
+    code = "\n".join(lines[start + 1:end])
+    error_line, reason = start + 1, None
+    create = re.search(r"\bCREATE\s+OR\s+ALTER\b", code, re.IGNORECASE)
+    if lines[start].rstrip() != "```sql":
+        reason = "khối mã phải mở bằng đúng ```sql"
+    elif not code.strip():
+        reason = "khối ```sql đang trống"
+    elif create:
+        error_line += code[:create.start()].count("\n") + 1
+        reason = "mã tạo đối tượng phải lấy từ database/sql: viết {{sql:tvN/tên}} thay vì chép vào ```sql"
+    return end + 1, code, error_line, reason
+
+
 def parse(text, name):
     """Trả về (các khối, các lỗi). Mỗi khối là (loại, số dòng, dữ liệu...)."""
     lines = text.split("\n")
@@ -105,6 +125,13 @@ def parse(text, name):
         i += 1
         continued, open_block = open_block, None
         if not line:
+            continue
+        if line.startswith("```"):
+            i, code, error_line, reason = parse_fence(lines, i - 1)
+            if reason:
+                fail(error_line, reason)
+            else:
+                blocks.append(("fence", number, code))
             continue
         unsupported = next((why for pattern, why in UNSUPPORTED_LINE if re.match(pattern, line)), None)
         if unsupported:
@@ -243,6 +270,8 @@ def render(kit, blocks, root, name, missing):
                 kit.para(block[2])
             elif kind == "ul":
                 kit.bullets([block[2]])
+            elif kind == "fence":
+                kit.code(block[2])
             elif kind == "table":
                 header, *rows = block[2]
                 kit.table(header, rows, column_widths(block[2]))

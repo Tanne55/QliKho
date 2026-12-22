@@ -197,6 +197,35 @@ class OtherTests(BuildCase):
                 self.assertEqual(code, 1, log)
                 self.assertIn("2-1.md:3", log)
 
+    def test_sql_fence_is_verbatim_without_caption(self):
+        sql = ("\n-- gọi **thử** `x` | {{sql:tv1/x}} <br>\nEXEC dbo.sp_x\n\t@id = 1,  \n\n"
+               "    @ten = N'Đỗ';\n")
+        self.md(f"Đoạn trước\n```sql\n{sql}\n```\nĐoạn sau\n")
+        doc = self.build()
+        self.assertEqual(self.code_blocks(doc), [sql])
+        self.assertNotIn("Mã nguồn", self.all_text(doc))
+        self.assertEqual([p.text for p in doc.paragraphs if p.text.startswith("Đoạn")], ["Đoạn trước", "Đoạn sau"])
+        table = doc.tables[-1]
+        self.assertIsNone(table.rows[0]._tr.find(f"{qn('w:trPr')}/{qn('w:cantSplit')}"))
+
+    def test_sql_fence_errors(self):
+        cases = {  # nội dung đặt từ dòng 3 -> (dòng báo lỗi, gợi ý)
+            "```sql\nSELECT 1;": (3, "```"),
+            "```php\n$a = 1;\n```": (3, "```sql"),
+            "```\nSELECT 1;\n```": (3, "```sql"),
+            "```SQL\nSELECT 1;\n```": (3, "```sql"),
+            "```sql\n\n  \n```": (3, "trống"),
+            "```sql\nSELECT 1;\ncreate  or\talter VIEW v AS SELECT 1 a;\n```": (5, "{{sql:tvN/tên}}"),
+        }
+        for text, (line, hint) in cases.items():
+            with self.subTest(text=text):
+                self.md(f"# Một\n\n{text}\n", rel="ch2/2-1.md")
+                code, log = self.run_build()
+                self.assertEqual(code, 1, log)
+                self.assertIn(f"2-1.md:{line}:", log)
+                self.assertIn(hint, log)
+                self.assertEqual(log.count("2-1.md:"), 1, log)  # không kéo theo lỗi dây chuyền
+
     def test_table_without_leading_pipes_is_rejected(self):
         self.md("a | b\n---|---\n1 | 2\n")
         code, log = self.run_build()

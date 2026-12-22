@@ -248,10 +248,13 @@ class Kit:
         self.doc.add_paragraph().paragraph_format.space_after = Pt(2)
         return t
 
-    def code(self, src, cap_text):
-        c = self.caption("Mã nguồn", cap_text)
-        c.paragraph_format.keep_with_next = True
-        c.paragraph_format.space_after = Pt(3)
+    def code(self, src, cap_text=None):
+        """Khung mã. Có cap_text thì là mã nguồn được đánh số; không thì in đúng từng ký tự."""
+        if cap_text:
+            c = self.caption("Mã nguồn", cap_text)
+            c.paragraph_format.keep_with_next = True
+            c.paragraph_format.space_after = Pt(3)
+            src = src.rstrip().replace("\t", "    ")
         t = self.doc.add_table(rows=1, cols=1)
         t.style = "Table Grid"
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -260,7 +263,7 @@ class Kit:
         cell = t.rows[0].cells[0]
         cell.width = Cm(TEXT_WIDTH_CM)
         shade(cell, "F4F6F8")
-        lines = src.rstrip().split("\n")
+        lines = src.split("\n")
         for i, line in enumerate(lines):
             p = cell.paragraphs[0] if i == 0 else cell.add_paragraph()
             p.paragraph_format.space_after = Pt(0)
@@ -268,10 +271,13 @@ class Kit:
             # dòng dài tự xuống hàng, phần nối thụt vào sau cột số dòng
             p.paragraph_format.left_indent = Pt(22)
             p.paragraph_format.first_line_indent = Pt(-22)
+            if "\t" in line:  # mốc tab cách nhau 4 ký tự, tính từ cột mã
+                for k in range(1, 9):
+                    p.paragraph_format.tab_stops.add_tab_stop(Pt(22 + 17.6 * k))
             p.alignment = WD_ALIGN_PARAGRAPH.LEFT
             num = p.add_run(f"{i + 1:>3}  ")
             set_run_font(num, name=CODE_FONT, size=8, color="8C8C8C")
-            r = p.add_run(line.replace("\t", "    "))
+            r = p.add_run(line)
             set_run_font(r, name=CODE_FONT, size=8)
         self.doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
