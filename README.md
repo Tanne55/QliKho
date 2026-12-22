@@ -70,6 +70,16 @@ Các lệnh chạy trong thư mục gốc của dự án (chỗ có file `artisa
 powershell -ExecutionPolicy Bypass -File tools\dong_goi.ps1
 ```
 
+Code CSDL (bảng và dữ liệu, lấy từ database `QLKho2`) được xuất riêng, chỉ đọc database:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\xuat_csdl.ps1
+```
+
+Lệnh tạo `nop/<Mã nhóm>_<Mã lớp>_CSDL.sql` (tham số khác: `-Database`, `-OutDir`, `-Server localhost\SQLEXPRESS`).
+Tệp không chứa `remember_token` và dữ liệu của `personal_access_tokens`, `password_resets`, `failed_jobs`. Trên máy khác:
+tạo database trống collation `Vietnamese_100_CI_AS`, chạy `_CSDL.sql` rồi `_DoiTuongCSDL.sql`.
+
 Script tạo `<Mã nhóm>_<Mã lớp>_CodeUngDung.zip` và `_DoiTuongCSDL.sql` trong `nop/` (muốn thư mục khác thì ghi thêm
 đường dẫn ở cuối lệnh), rồi báo tệp nào trong 5 tệp nộp còn thiếu và cách tạo.
 

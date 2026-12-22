@@ -90,8 +90,7 @@ try {
     $pdf = "${prefix}_BaoCao.pdf"
     $howTo = [ordered]@{
         $zip                = 'chạy lại script này'
-        "${prefix}_CSDL.sql" = 'làm tay trong SSMS: chuột phải database QLKho2 > Tasks > Generate Scripts, chỉ chọn Tables; ' +
-        'Advanced: Types of data = Schema and data, Script Triggers = False, Script USE DATABASE = False; lưu dạng Unicode'
+        "${prefix}_CSDL.sql" = "powershell -ExecutionPolicy Bypass -File `"$root\tools\xuat_csdl.ps1`" -OutDir `"$OutDir`""
         $objects            = 'chạy lại script này'
         $docx               = "python `"$root\docs\report\scripts\build_hqtcsdl.py`" --nop `"$OutDir`""
         $pdf                = "powershell -ExecutionPolicy Bypass -File `"$root\docs\report\scripts\word_finalize.ps1`" `"$docx`" `"$pdf`""
