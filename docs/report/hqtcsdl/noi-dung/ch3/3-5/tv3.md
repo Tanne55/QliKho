@@ -49,7 +49,15 @@ Chạy lại câu `SELECT` trên, mọi giá trị giữ nguyên. `SP0010` đủ
 | SP0010 | MacBook Air M2 13 inch | 43 | 5 | draft | 0 |
 | SP0033 | Chuột Logitech G102 | 15 | 20 | draft | 0 |
 
-Trường hợp thành công: sửa số lượng `SP0033` trong phiếu xuống 8 bằng `sp_export_save`, rồi chạy lại đúng lệnh duyệt trên. Cùng câu `SELECT` cho kết quả:
+Trường hợp thành công: sửa số lượng `SP0033` trong phiếu xuống 8 bằng `sp_export_save`.
+
+```sql
+DECLARE @r BIGINT;
+EXEC dbo.sp_export_save @id = 248, @customer_id = 1, @receipt_date = '2026-12-22', @note = N'Đơn hàng văn phòng', @user_id = 3,
+    @details = N'[{"FK_Product":10,"Quantity":5,"Price":25880000},{"FK_Product":33,"Quantity":8,"Price":400000}]', @receipt_id = @r OUTPUT;
+```
+
+Sau đó chạy lại đúng lệnh duyệt trên. Cùng câu `SELECT` cho kết quả:
 
 | Code | Name | Ton | CanXuat | Status | SoDongTheKho |
 |---|---|---|---|---|---|
@@ -71,7 +79,7 @@ WHERE m.RefCode = N'PX00248' ORDER BY m.Id;
 
 **Thử hai phiên cùng duyệt.** Sản phẩm `SP0006` được đưa về đúng 10 chiếc. Hai phiếu nháp `PX00287` và `PX00288` đều xuất 7 chiếc của sản phẩm này: từng phiếu thì đủ hàng, cả hai thì không. Hai kết nối riêng đến SQL Server, mở bằng một script, chạy hai đoạn lệnh sau.
 
-Phiên 1 mở thêm một giao tác bên ngoài để giữ khóa đủ lâu cho việc quan sát:
+Phiên 1 mở thêm một giao tác bên ngoài để giữ khóa đủ lâu cho việc quan sát. `COMMIT` bên trong procedure chỉ giảm `@@TRANCOUNT` từ 2 xuống 1; khóa được giữ đến `COMMIT` ngoài cùng.
 
 ```sql
 BEGIN TRAN;
@@ -108,7 +116,7 @@ Câu đọc `Products WITH (UPDLOCK, HOLDLOCK)` phải đặt trước bước k
 
 Nếu không khóa trước khi kiểm tra, hai phiên có thể cùng thấy còn 10 và cùng cho là đủ. Khi thử một bản sao bỏ hai gợi ý khóa và thêm lệnh chờ 2 giây giữa bước kiểm tra và bước trừ, cả hai phiên đều qua bước kiểm tra. Một phiên trừ xong, phiên còn lại bị `trg_products_update` chặn với thông báo “Tồn kho không được âm”. Trigger giữ được số tồn đúng, nhưng thông báo không cho biết sản phẩm nào thiếu và thiếu bao nhiêu.
 
-`UPDLOCK` cần thiết vì khóa đọc thông thường cho phép nhiều phiên cùng giữ. Khi thử chỉ dùng `HOLDLOCK`, hai phiên cùng giữ khóa đọc trên một sản phẩm rồi cùng muốn sửa, chờ lẫn nhau và SQL Server phải hủy một phiên với lỗi 1205 (deadlock). Có thêm `UPDLOCK`, phiên sau chỉ phải chờ, không phiên nào bị hủy.
+`UPDLOCK` cần thiết vì khóa đọc thông thường cho phép nhiều phiên cùng giữ. Khi thử bằng một đoạn lệnh ngắn (đọc một sản phẩm, chờ 1 giây rồi sửa nó) chỉ dùng `HOLDLOCK`, hai phiên cùng giữ khóa đọc rồi cùng muốn sửa, chờ lẫn nhau và SQL Server phải hủy một phiên với lỗi 1205 (deadlock). Thêm `UPDLOCK` vào đoạn lệnh đó, phiên sau chỉ phải chờ, không phiên nào bị hủy.
 
 Thứ tự khóa cố định: phiếu trước, sản phẩm sau, sản phẩm theo `Id` tăng dần. Nếu một phiên khóa sản phẩm A rồi B, phiên khác khóa B rồi A, mỗi phiên giữ thứ phiên kia cần và lại xảy ra lỗi 1205. Khóa theo cùng thứ tự thì phiên đến sau chỉ phải chờ.
 

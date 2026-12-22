@@ -90,7 +90,7 @@ FROM dbo.AuditLogs ORDER BY Id;
 
 Hai dòng nhật ký ở trên do hai nơi ghi. Dòng `locked` do `trg_users_audit` ghi, vì khóa tài khoản là lệnh `UPDATE`. Trigger đó không chạy khi `DELETE`, nên ở nhánh xóa, procedure phải tự ghi dòng `deleted`. Việc ghi phải làm trước khi xóa: email và họ tên được đọc từ bảng `users`, xóa rồi thì không còn gì để ghi. Hai lệnh nằm trong một giao tác nên không thể có nhật ký xóa mà tài khoản còn, hoặc tài khoản mất mà không có nhật ký.
 
-Cột `FK_Actor` của `AuditLogs` không có khóa ngoại đến `users`. Nhờ vậy, khi người thao tác sau này cũng bị xóa, nhật ký vẫn giữ mã của họ. Nhóm đã thử xóa quản trị viên 1 bằng một quản trị viên khác: tài khoản mất, các dòng `FK_Actor` bằng 1 vẫn còn.
+Cột `FK_Actor` của `AuditLogs` không có khóa ngoại đến `users`. Nhờ vậy, khi người thao tác sau này cũng bị xóa, nhật ký vẫn giữ mã của họ. Khi thử xóa quản trị viên 1 bằng một quản trị viên khác, tài khoản mất nhưng các dòng `FK_Actor` bằng 1 vẫn còn.
 
 Câu kiểm tra tài khoản tồn tại dùng `UPDLOCK, HOLDLOCK` để hai quản trị viên cùng xóa một tài khoản thì làm lần lượt. Khi thử một bản sao bỏ hai gợi ý khóa và thêm lệnh chờ 2 giây trước `DELETE`, cả hai phiên đều báo `deleted` và nhật ký có hai dòng cho cùng một tài khoản. Với bản có khóa, cũng thêm lệnh chờ như vậy, phiên sau phải chờ 1,75 giây rồi nhận thông báo “Tài khoản không tồn tại”, nhật ký chỉ có một dòng.
 

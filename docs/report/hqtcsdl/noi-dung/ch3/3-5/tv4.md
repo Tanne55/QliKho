@@ -76,12 +76,12 @@ FROM dbo.StockAdjustments a JOIN dbo.StockMovements m ON m.RefCode = a.Code;
 
 **Giải thích**
 
-Trường hợp nhập số âm cho thấy rõ tác dụng của giao tác, vì lỗi xảy ra khi đã làm được một nửa. Procedure đã `INSERT` phiếu kiểm kê xong, đến lệnh `UPDATE Products` thì `trg_products_update` mới báo lỗi. Khi thử một bản sao bỏ `BEGIN TRAN` và `COMMIT`, phiếu kiểm kê ghi tồn mới là -1 nằm lại trong bảng, còn số tồn của sản phẩm không đổi.
+Trường hợp nhập số âm cho thấy rõ tác dụng của giao tác, vì lỗi xảy ra khi đã làm được một nửa. Procedure đã `INSERT` phiếu kiểm kê xong, đến lệnh `UPDATE Products` thì `trg_products_update` mới báo lỗi. Khi thử một bản sao bỏ `BEGIN TRAN` và `COMMIT` (đồng thời đổi `@LockOwner` của `sp_getapplock` sang `'Session'`, vì khóa kiểu `'Transaction'` cần có giao tác), phiếu kiểm kê ghi tồn mới là -1 nằm lại trong bảng, còn số tồn của sản phẩm không đổi.
 
 Dấu vết của lần bị hủy còn thấy ở cột `Id`: phiếu đầu tiên có `Id` bằng 2, vì số tự tăng (`IDENTITY`) đã cấp số 1 cho phiếu bị hủy và không lấy lại. Mã `KK00001` thì không bị nhảy số, vì `fn_next_receipt_code` tính theo mã lớn nhất đang có trong bảng.
 
 Lỗi phát sinh trong trigger khác lỗi thông thường. `XACT_ABORT` mặc định bật trong trigger nên giao tác bị đánh dấu là không thể lưu: khi thử, `XACT_STATE()` trong khối `CATCH` trả về -1, và cố `COMMIT` thì nhận lỗi 3930. Lúc này chỉ còn cách `ROLLBACK`, đúng như khối `CATCH` đang làm. Sau đó `THROW` không tham số chuyển nguyên thông báo của trigger ra ngoài.
 
-Hai chỗ khóa trong procedure có mục đích khác nhau. `UPDLOCK, HOLDLOCK` trên sản phẩm giữ cho tồn không bị phiếu khác thay đổi giữa lúc đọc `@old` và lúc ghi. Khi thử bỏ khóa này và cho một phiếu xuất 1 chiếc được duyệt đúng lúc đó, tồn là 600 nhưng tổng các dòng thẻ kho chỉ là 599.
+Hai chỗ khóa trong procedure có mục đích khác nhau. `UPDLOCK, HOLDLOCK` trên sản phẩm giữ cho tồn không bị phiếu khác thay đổi giữa lúc đọc `@old` và lúc ghi. Khi thử một bản sao bỏ khóa này, thêm lệnh chờ 2 giây sau khi đọc `@old` và cho một phiếu xuất 1 chiếc được duyệt trong lúc chờ, tồn là 600 nhưng tổng các dòng thẻ kho chỉ là 599.
 
 `sp_getapplock` khóa một cái tên (`receipt_code_KK`), không khóa dòng nào, để việc cấp mã phiếu diễn ra lần lượt. Khi thử bỏ lệnh này và thêm lệnh chờ sau bước cấp mã, hai người kiểm kê hai sản phẩm khác nhau cùng nhận mã `KK00001`; một người bị lỗi trùng khóa 2601. Có `sp_getapplock`, hai phiên nhận hai mã liên tiếp.

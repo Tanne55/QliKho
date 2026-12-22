@@ -71,7 +71,7 @@ Hai lệnh ghi phải theo thứ tự `UPDATE` rồi `DELETE`, vì khóa ngoại
 
 Một tình huống có thể gây lỗi ở đó là người khác vừa thêm sản phẩm mới vào danh mục nguồn. Khi thử tình huống này (chèn lệnh chờ 2 giây giữa `UPDATE` và `DELETE` trong một bản sao của procedure), lệnh `DELETE` báo lỗi 547 của khóa ngoại. Đọc lại sau đó, sản phẩm đã chuyển được trả về danh mục nguồn.
 
-Việc trả về này là nhờ `ROLLBACK` trong khối `CATCH`. Procedure không bật `XACT_ABORT`, nên lỗi 547 chỉ hủy riêng lệnh `DELETE`; giao tác vẫn mở và lệnh `UPDATE` trước đó vẫn còn hiệu lực. Nếu quên `ROLLBACK`, giao tác treo lại và giữ khóa. Nếu `COMMIT` ở đây, sản phẩm đã đổi danh mục còn danh mục nguồn vẫn nằm lại; nhóm đã thử và đúng như vậy.
+Việc trả về này là nhờ `ROLLBACK` trong khối `CATCH`. Procedure không bật `XACT_ABORT`, nên lỗi 547 chỉ hủy riêng lệnh `DELETE`; giao tác vẫn mở và lệnh `UPDATE` trước đó vẫn còn hiệu lực. Nếu quên `ROLLBACK`, giao tác treo lại và giữ khóa. Nếu `COMMIT` ở đây, sản phẩm đã đổi danh mục còn danh mục nguồn vẫn nằm lại. Khi thử một ví dụ tương tự (chuyển một sản phẩm sang danh mục mới, xóa danh mục đó thì gặp lỗi 547, rồi `COMMIT`), lệnh `UPDATE` trước đó vẫn được lưu.
 
 Khóa `UPDLOCK, HOLDLOCK` trên hai danh mục xử lý trường hợp hai người cùng gộp một danh mục. Khi thử bằng hai phiên, phiên sau phải chờ phiên trước `COMMIT`, rồi nhận thông báo “Danh mục không tồn tại”. Phép đếm phải ra đủ 2 dòng thì mới làm tiếp, nên một câu kiểm tra dùng được cho cả nguồn và đích.
 

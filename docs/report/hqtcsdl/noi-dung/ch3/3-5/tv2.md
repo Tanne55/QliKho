@@ -78,7 +78,7 @@ FROM dbo.Products WHERE Code IN (N'SP0007', N'SP0017');
 
 Phần này giải thích cách cộng tồn; cách khóa dòng giống phiếu xuất và được trình bày ở mục 3.5.3.
 
-Lệnh cộng tồn không ghép `Products` thẳng với bảng chi tiết mà ghép với kết quả đã `GROUP BY FK_Product`. Lý do là `UPDATE ... FROM ... JOIN` chỉ sửa mỗi dòng đích một lần, dù dòng đó khớp với nhiều dòng nguồn. Khi thử bỏ phần `GROUP BY` với phiếu ở trên, `SP0007` chỉ được cộng 10 thay vì 16, và SQL Server không báo lỗi gì. Form trên web không cho chọn một sản phẩm hai lần, nhưng procedure không nên dựa vào điều đó.
+Lệnh cộng tồn không ghép `Products` thẳng với bảng chi tiết mà ghép với kết quả đã `GROUP BY FK_Product`. Lý do là `UPDATE ... FROM ... JOIN` chỉ sửa mỗi dòng đích một lần, dù dòng đó khớp với nhiều dòng nguồn. Khi chạy riêng lệnh `UPDATE` này không có `GROUP BY` với các dòng của phiếu ở trên, `SP0007` chỉ được cộng 10 thay vì 16, và SQL Server không báo lỗi gì. Form trên web không cho chọn một sản phẩm hai lần, nhưng procedure không nên dựa vào điều đó.
 
 Cột `BalanceAfter` là số tồn ngay sau mỗi dòng thẻ kho. Lúc ghi thẻ kho, `Products.Quantity` đã là tồn cuối (20), nên với mỗi dòng phải trừ đi phần của các dòng đứng sau cùng sản phẩm. Hàm cửa sổ `SUM(...) OVER` với phạm vi từ `1 FOLLOWING` đến `UNBOUNDED FOLLOWING` tính đúng phần này: dòng 1 có 20 - 6 = 14; dòng 3 không còn dòng nào sau nó, `ISNULL` đổi `NULL` thành 0 nên kết quả là 20.
 
