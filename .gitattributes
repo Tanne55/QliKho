@@ -10,3 +10,7 @@
 CHANGELOG.md export-ignore
 /docs/superpowers export-ignore
 /docs/report/BaoCao_QLKho2.* export-ignore
+/docs/report/scripts/build_report.py export-ignore
+/docs/report/scripts/charts.py export-ignore
+/docs/report/scripts/export_data.php export-ignore
+/docs/report/scripts/screenshots.py export-ignore
