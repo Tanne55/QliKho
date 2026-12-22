@@ -54,5 +54,13 @@ class Handler extends ExceptionHandler
                 return redirect()->back()->withInput()->with('error', 'Không thể thực hiện vì dữ liệu đang được sử dụng ở nơi khác');
             }
         });
+
+        // 22003 = tràn số: thành tiền vượt DECIMAL(15,2) hoặc số lượng vượt INT.
+        // Chỉ xử lý request ghi: trang GET mà back() có thể chuyển hướng về chính nó mãi.
+        $this->renderable(function (QueryException $e, $request) {
+            if ($e->getCode() == '22003' && ! $request->isMethod('GET')) {
+                return redirect()->back()->withInput()->with('error', 'Số lượng hoặc đơn giá quá lớn');
+            }
+        });
     }
 }

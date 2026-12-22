@@ -187,6 +187,47 @@ class WebFlowTest extends TestCase
         $this->get('/register')->assertOk();
     }
 
+    public function test_receipt_with_overflowing_amount_is_refused_with_message() : void
+    {
+        // 1.000.000 × 33.240.000 vượt DECIMAL(15,2)
+        $this->assertReceiptOverflowRefused(1000000, 33240000);
+    }
+
+    public function test_receipt_with_quantity_above_int_is_refused_with_message() : void
+    {
+        $this->assertReceiptOverflowRefused(3000000000, 1000);
+    }
+
+    // Tham số procedure vượt kiểu báo lỗi 8114 (không phải 22003) nên form tự chặn
+    public function test_product_values_beyond_column_range_are_refused() : void
+    {
+        $category = Category::factory()->create();
+
+        $this->actingAs($this->manager)->from('/products/create')->post('/products', [
+            'Code' => 'SP-TRAN',
+            'Name' => 'Giá quá lớn',
+            'Unit' => 'Cái',
+            'ImportPrice' => '10000000000000',
+            'SalePrice' => '10000000000000',
+            'MinStock' => 3000000000,
+            'FK_Category' => $category->Id,
+        ])->assertRedirect('/products/create')
+            ->assertSessionHasErrors(['ImportPrice', 'SalePrice', 'MinStock']);
+
+        $this->assertSame('SP-TRAN', session()->getOldInput('Code'));
+        $this->assertSame(0, Product::count());
+    }
+
+    public function test_business_error_from_procedure_keeps_its_own_text() : void
+    {
+        $product = Product::factory()->create();
+
+        $this->actingAs($this->manager)->from("/stocks/{$product->Id}")
+            ->post("/stocks/{$product->Id}/adjust", ['Quantity' => $product->fresh()->Quantity, 'Reason' => 'Đếm lại'])
+            ->assertRedirect("/stocks/{$product->Id}")
+            ->assertSessionHas('error', 'Số lượng thực tế trùng với tồn hiện tại');
+    }
+
     public function test_report_csv_download() : void
     {
         Product::factory()->create();
@@ -195,5 +236,22 @@ class WebFlowTest extends TestCase
         $response->assertOk();
         $this->assertStringContainsString('text/csv', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('Tên sản phẩm', $response->streamedContent());
+    }
+
+    private function assertReceiptOverflowRefused(int $quantity, int $price) : void
+    {
+        $product = Product::factory()->create();
+        $supplier = Supplier::factory()->create();
+
+        $this->actingAs($this->staff)->from('/imports/create')->post('/imports', [
+            'FK_Supplier' => $supplier->Id,
+            'ReceiptDate' => now()->toDateString(),
+            'details' => [['FK_Product' => $product->Id, 'Quantity' => $quantity, 'Price' => $price]],
+        ])->assertRedirect('/imports/create')
+            ->assertSessionHas('error', 'Số lượng hoặc đơn giá quá lớn');
+
+        $this->assertEquals($quantity, session()->getOldInput('details.0.Quantity'));
+        $this->assertSame(0, ImportReceipt::count());
+        $this->assertSame(0, \App\Models\ImportReceiptDetail::count());
     }
 }

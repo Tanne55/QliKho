@@ -127,9 +127,9 @@ class ProductController extends Controller
             'Code' => ['required', 'string', 'max:30', Rule::unique('Products', 'Code')->ignore($ignoreId, 'Id')],
             'Name' => 'required|string|max:200',
             'Unit' => 'required|string|max:30',
-            'ImportPrice' => 'required|numeric|min:0',
-            'SalePrice' => 'required|numeric|min:0',
-            'MinStock' => 'required|integer|min:0',
+            'ImportPrice' => 'required|numeric|min:0|max:9999999999999.99', // DECIMAL(15,2)
+            'SalePrice' => 'required|numeric|min:0|max:9999999999999.99',
+            'MinStock' => 'required|integer|min:0|max:2147483647', // INT
             'Description' => 'nullable|string',
             'FK_Category' => 'required|exists:Categories,Id',
         ];
