@@ -361,6 +361,60 @@ class DbRoleSecurityTest extends TestCase
         $this->assertSame(0, Product::count() + Category::count());
     }
 
+    /**
+     * Mỗi procedure chạy dưới đúng vai trò dùng nó trên web: cấp nhầm role sẽ ra lỗi 229 (trang 500).
+     */
+    public function test_procedure_flows_with_db_roles() : void
+    {
+        $product = $this->makeProductInStock(50);
+        $supplier = Supplier::firstOrFail();
+        $customer = Customer::factory()->create();
+        $draft = function (string $type) use ($product, $supplier, $customer) {
+            $partner = $type === 'imports' ? ['FK_Supplier' => $supplier->Id] : ['FK_Customer' => $customer->Id];
+            $data = $partner + ['ReceiptDate' => now()->toDateString(), 'details' => [['FK_Product' => $product->Id, 'Quantity' => 1]]];
+
+            $this->actingAs($this->staff)->post("/{$type}", $data)->assertSessionHas('success');
+            $id = ($type === 'imports' ? ImportReceipt::query() : ExportReceipt::query())->max('Id');
+            $this->put("/{$type}/{$id}", $data)->assertSessionHas('success');
+
+            return "/{$type}/{$id}";
+        };
+
+        // Nhân viên: sp_import_save, sp_export_save, sp_receipt_delete_draft
+        foreach (['imports', 'exports'] as $type) {
+            $this->delete($draft($type))->assertSessionHas('success');
+        }
+
+        foreach (['manager' => $this->manager, 'admin' => $this->admin] as $role => $user) {
+            // tx_import_approve, tx_export_approve, sp_receipt_cancel, sp_receipt_delete_draft
+            foreach (['imports', 'exports'] as $type) {
+                [$approve, $cancel, $delete] = [$draft($type), $draft($type), $draft($type)];
+                $this->actingAs($user);
+                $this->post("{$approve}/approve")->assertSessionHas('success');
+                $this->post("{$cancel}/cancel")->assertSessionHas('success');
+                $this->delete($delete)->assertSessionHas('success');
+            }
+            $this->assertSame(50, $product->fresh()->Quantity);
+
+            $this->post("/stocks/{$product->Id}/adjust", ['Quantity' => 40, 'Reason' => 'Kiểm kê'])->assertSessionHas('success');
+            $this->post("/stocks/{$product->Id}/adjust", ['Quantity' => 50, 'Reason' => 'Kiểm kê'])->assertSessionHas('success');
+
+            $target = Category::factory()->create();
+            $this->post('/categories/' . $product->fresh()->FK_Category . '/merge', ['target_id' => $target->Id])
+                ->assertSessionHas('success', "Đã chuyển 1 sản phẩm sang danh mục {$target->Name}");
+        }
+
+        // Quản trị viên: sp_user_save, tx_user_remove (có phiếu thì khóa, chưa có thì xóa)
+        $this->post('/users', [
+            'name' => 'Người mới', 'email' => 'moi@example.com', 'password' => 'secret1', 'FK_Role' => $this->staff->FK_Role, 'IsActive' => '1',
+        ])->assertSessionHas('success');
+        $new = User::where('email', 'moi@example.com')->firstOrFail();
+        $this->delete("/users/{$new->id}")->assertSessionHas('success');
+        $this->delete("/users/{$this->staff->id}")->assertSessionHas('success');
+        $this->assertNull($new->fresh());
+        $this->assertFalse($this->staff->fresh()->IsActive);
+    }
+
     public function test_all_pages_render_with_db_roles() : void
     {
         $product = $this->makeProductInStock(5);
