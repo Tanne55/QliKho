@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('AuditLogs', function (Blueprint $table) {
             $table->id("Id");
-            // Không khai khóa ngoại: tránh "multiple cascade paths" của SQL Server
+            // Không khai khóa ngoại: xóa tài khoản thì nhật ký vẫn giữ mã người thực hiện
             $table->unsignedBigInteger("FK_Actor")->nullable()->index();
             $table->string("Action", 30);
             $table->string("TableName", 50);
