@@ -35,15 +35,13 @@ try {
     else { $OutDir = Join-Path $root 'nop' }
     $target = Join-Path $OutDir "${MaNhom}_${MaLop}_CSDL.sql"
 
-    # ---- tìm SMO: bản đã đăng ký trong GAC (cài cùng SQL Server / SQLPS), rồi các thư mục cài SSMS
+    # ---- tìm SMO: bản đã đăng ký trong GAC (cài cùng SQL Server / SQLPS), rồi MDS5xSMO và module SqlServer
     $places = @()
     if ($SmoDir) { $places += $SmoDir }
     else {
         $places += 17, 16, 15
         $places += @(Get-Item -ErrorAction SilentlyContinue -Path @(
                 "$env:ProgramFiles\Microsoft SQL Server\*\Shared\MDS5xSMO"
-                "$env:ProgramFiles\Microsoft SQL Server Management Studio *\*\Common7\IDE"
-                "${env:ProgramFiles(x86)}\Microsoft SQL Server Management Studio *\Common7\IDE"
                 "$env:ProgramFiles\WindowsPowerShell\Modules\SqlServer\*"
             ) | ForEach-Object { $_.FullName })
     }
@@ -85,7 +83,8 @@ public static class SmoResolver {
         catch { $connection = $null }
     }
     if (-not $loaded) {
-        throw ('Không nạp được thư viện SMO (Microsoft.SqlServer.Smo.dll). Cài SSMS, chỉ thư mục bằng -SmoDir, hoặc làm tay ' +
+        throw ('Không nạp được thư viện SMO (Microsoft.SqlServer.Smo.dll). Chỉ thư mục có DLL này cùng các DLL ' +
+            'phụ thuộc bằng -SmoDir (thư mục IDE của SSMS 22 không dùng được), hoặc làm tay ' +
             "trong SSMS: chuột phải database $Database > Tasks > Generate Scripts, chỉ chọn Tables; Advanced: Types of data = " +
             'Schema and data, Script Triggers = False, Script USE DATABASE = False; lưu dạng Unicode. Nhớ xóa giá trị ' +
             'remember_token và dữ liệu của personal_access_tokens, password_resets, failed_jobs.')
@@ -121,9 +120,19 @@ public static class SmoResolver {
         '--   1. Tạo một database trống: CREATE DATABASE <tên> COLLATE Vietnamese_100_CI_AS;'
         '--   2. Chọn database đó rồi chạy tệp này.'
         '--   3. Chạy tiếp tệp _DoiTuongCSDL.sql (view, function, procedure, trigger, phân quyền).'
+        '-- Chạy bằng sqlcmd thì thêm tùy chọn -x, để chữ trong dữ liệu không bị hiểu là biến của sqlcmd.'
         'SET NOCOUNT ON;'
         'SET ANSI_NULLS ON;'
         'SET QUOTED_IDENTIFIER ON;'
+    )
+    # chọn nhầm database: báo một lỗi rồi không chạy gì nữa (SET NOEXEC OFF ở cuối tệp)
+    Add-Batch @(
+        "IF DB_NAME() IN (N'master', N'model', N'msdb', N'tempdb') OR EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0)"
+        'BEGIN'
+        "    RAISERROR(N'Không chạy: hãy chọn một database trống (không phải database hệ thống, chưa có bảng) rồi chạy lại. Cửa sổ này đã chuyển sang tempdb.', 16, 1);"
+        '    USE tempdb;   -- để các batch sau không bị kiểm tra theo bảng đang có'
+        '    SET NOEXEC ON;'
+        'END'
     )
 
     # ---- 1. bảng, khóa, mặc định, chỉ mục
@@ -131,6 +140,7 @@ public static class SmoResolver {
 
     # ---- 2. dữ liệu: SQL Server tự viết từng giá trị thành hằng SQL
     $noData = 'personal_access_tokens', 'password_resets', 'failed_jobs'
+    # Trong hằng chuỗi T-SQL, "\" đứng trước xuống dòng bị nuốt mất (LF, CRLF: mất cả hai; chỉ CR: mất "\").
     foreach ($table in $tables) {
         if ($noData -contains $table.Name) { continue }
         $names = @()
@@ -139,8 +149,13 @@ public static class SmoResolver {
             if ($column.Computed) { continue }
             $name = '[' + $column.Name.Replace(']', ']]') + ']'
             $type = $column.DataType.SqlDataType.ToString()
+            $text = "REPLACE(CONVERT(nvarchar(max), $name) COLLATE Latin1_General_100_BIN2, N'''', N'''''')"
+            # viết thêm "\" (và với LF, CRLF thêm một lần xuống dòng); giữ đúng thứ tự ba lệnh này
+            $text = "REPLACE($text, N'\' + NCHAR(13), N'\\' + NCHAR(13))"
+            $text = "REPLACE($text, N'\' + NCHAR(13) + NCHAR(10), N'\' + NCHAR(13) + NCHAR(10) + NCHAR(13) + NCHAR(10))"
+            $text = "REPLACE($text, N'\' + NCHAR(10), N'\\' + NCHAR(10) + NCHAR(10))"
             $value = switch -Regex ($type) {
-                '^N?(Var)?Char(Max)?$' { "N'N''' + REPLACE(CONVERT(nvarchar(max), $name), N'''', N'''''') + N''''"; break }
+                '^N?(Var)?Char(Max)?$' { "N'N''' + $text + N''''"; break }
                 '^(TinyInt|SmallInt|Int|BigInt|Bit|Decimal|Numeric)$' { "CONVERT(nvarchar(50), $name)"; break }
                 '^(Date|DateTime|DateTime2|SmallDateTime)$' { "N'''' + CONVERT(nvarchar(40), $name, 126) + N''''"; break }
                 default { throw "Chưa hỗ trợ kiểu $type (cột $($table.Name).$($column.Name))." }
@@ -172,6 +187,7 @@ public static class SmoResolver {
     foreach ($table in $tables) {
         foreach ($key in $table.ForeignKeys) { foreach ($statement in $key.Script()) { Add-Batch $statement } }
     }
+    Add-Batch 'SET NOEXEC OFF;'
 
     # ---- ghi ra tên tạm rồi mới đổi tên, để lỗi giữa chừng không làm hỏng tệp đang có
     try {
