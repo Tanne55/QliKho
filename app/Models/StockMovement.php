@@ -17,6 +17,7 @@ class StockMovement extends Model
 
     const IMPORT = "import";
     const EXPORT = "export";
+    const ADJUST = "adjust";
 
     protected $fillable = ["FK_Product", "Type", "RefType", "RefId", "RefCode", "Quantity", "BalanceAfter", "MovementDate"];
 

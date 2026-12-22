@@ -11,15 +11,15 @@ use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+use Tests\TruncatesDatabase;
 
 /**
  * Luồng chính qua giao diện web: đăng nhập, phân quyền, phiếu nhập/xuất làm thay đổi tồn kho.
  */
 class WebFlowTest extends TestCase
 {
-    use RefreshDatabase;
+    use TruncatesDatabase;
 
     private User $admin;
     private User $manager;
