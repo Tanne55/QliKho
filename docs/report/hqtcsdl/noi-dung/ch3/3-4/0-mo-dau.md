@@ -2,10 +2,10 @@
 
 Trigger là một đoạn lệnh gắn với một bảng, SQL Server tự chạy khi có lệnh `INSERT`, `UPDATE` hoặc `DELETE` trên bảng đó. Không ai gọi trigger bằng `EXEC`. Lệnh sửa dữ liệu đến từ procedure, từ ứng dụng web hay gõ trong SSMS đều làm trigger chạy, nên nhóm dùng trigger cho những quy tắc phải đúng trong mọi trường hợp.
 
-Cú pháp chung (phần trong ngoặc vuông là tùy chọn, dấu gạch đứng là chọn một):
+Cú pháp chung (trong ngoặc nhọn, dấu gạch đứng ngăn cách các lựa chọn):
 
 ```sql
-CREATE [OR ALTER] TRIGGER ten_schema.ten_trigger
+CREATE OR ALTER TRIGGER ten_schema.ten_trigger
 ON ten_schema.ten_bang
 { AFTER | INSTEAD OF } { INSERT | UPDATE | DELETE }
 AS
@@ -27,7 +27,7 @@ Có hai kiểu trigger:
 
 Trong trigger có hai bảng ảo. `deleted` chứa các dòng trước khi thay đổi, `inserted` chứa các dòng sau khi thay đổi. Lệnh `UPDATE` có cả hai bảng, lệnh `DELETE` chỉ có dữ liệu trong `deleted`.
 
-Trigger chạy một lần cho mỗi câu lệnh, không phải mỗi dòng một lần. Một lệnh `UPDATE` sửa 5 dòng thì `inserted` có 5 dòng. Vì vậy cả năm trigger đều xét mọi dòng bị tác động. Hai trigger của phiếu có đọc một dòng vào biến, nhưng điều kiện vi phạm nằm trong `WHERE` nên dòng đọc được luôn là dòng vi phạm; biến chỉ dùng để ghi thông báo.
+Trigger chạy một lần cho mỗi câu lệnh, không phải mỗi dòng một lần. Một lệnh `UPDATE` sửa 5 dòng thì `inserted` có 5 dòng. Vì vậy cả năm trigger đều xét mọi dòng bị tác động. Hai trigger của phiếu có đọc một dòng vào biến, nhưng điều kiện vi phạm nằm trong `WHERE` nên dòng đọc được luôn là dòng vi phạm; biến cho biết có dòng vi phạm hay không và dùng để ghi thông báo.
 
 Khi trigger báo lỗi bằng `THROW`, SQL Server hủy cả câu lệnh đã làm trigger chạy, kể cả những dòng hợp lệ. Trong trigger, `XACT_ABORT` mặc định là `ON`, nên giao tác đang mở cũng bị hủy theo.
 

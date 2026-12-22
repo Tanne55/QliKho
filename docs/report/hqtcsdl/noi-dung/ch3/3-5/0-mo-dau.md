@@ -11,10 +11,10 @@ Giao tác có bốn tính chất, gọi tắt là ACID:
 
 Trong báo cáo này, “giao tác” (tên bắt đầu bằng `tx_`) là procedure thực hiện một nghiệp vụ gồm nhiều thao tác phải cùng thành công hoặc cùng hủy. Một số procedure `sp_` cũng dùng `BEGIN TRAN`, nhưng chỉ để lưu, hủy hoặc xóa phiếu nháp, chưa ảnh hưởng tồn kho.
 
-Cả năm giao tác viết theo cùng một khung (phần trong ngoặc vuông là tùy chọn):
+Cả năm giao tác viết theo cùng một khung:
 
 ```sql
-CREATE [OR ALTER] PROCEDURE ten_schema.tx_ten_giao_tac
+CREATE OR ALTER PROCEDURE ten_schema.tx_ten_giao_tac
     @tham_so kieu_du_lieu
 AS
 BEGIN

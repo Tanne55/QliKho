@@ -2,10 +2,10 @@
 
 Stored procedure (thủ tục lưu trữ) là một nhóm lệnh T-SQL được đặt tên, lưu trong cơ sở dữ liệu và chạy bằng lệnh `EXEC`. Procedure nhận tham số vào, trả giá trị qua tham số `OUTPUT` hoặc tập kết quả, được phép thêm, sửa, xóa dữ liệu, quản lý giao tác và báo lỗi bằng `THROW`.
 
-Cú pháp chung (phần trong ngoặc vuông là tùy chọn):
+Cú pháp chung:
 
 ```sql
-CREATE [OR ALTER] PROCEDURE ten_schema.ten_procedure
+CREATE OR ALTER PROCEDURE ten_schema.ten_procedure
     @tham_so_1 kieu_du_lieu,
     @tham_so_2 kieu_du_lieu = gia_tri_mac_dinh,
     @ket_qua kieu_du_lieu OUTPUT

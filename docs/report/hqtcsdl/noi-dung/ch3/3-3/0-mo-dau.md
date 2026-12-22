@@ -2,10 +2,10 @@
 
 Function (hàm người dùng định nghĩa) là đối tượng nhận tham số, tính toán và trả về kết quả. Hàm vô hướng (scalar) trả về một giá trị; hàm bảng (table-valued) trả về một tập dòng. Cả năm hàm của nhóm đều là hàm vô hướng.
 
-Cú pháp chung của hàm vô hướng (phần trong ngoặc vuông là tùy chọn):
+Cú pháp chung của hàm vô hướng:
 
 ```sql
-CREATE [OR ALTER] FUNCTION ten_schema.ten_ham (@tham_so kieu_du_lieu)
+CREATE OR ALTER FUNCTION ten_schema.ten_ham (@tham_so kieu_du_lieu)
 RETURNS kieu_tra_ve
 AS
 BEGIN

@@ -53,8 +53,11 @@ Trường hợp thành công: sửa số lượng `SP0033` trong phiếu xuống
 
 ```sql
 DECLARE @r BIGINT;
-EXEC dbo.sp_export_save @id = 248, @customer_id = 1, @receipt_date = '2026-12-22', @note = N'Đơn hàng văn phòng', @user_id = 3,
-    @details = N'[{"FK_Product":10,"Quantity":5,"Price":25880000},{"FK_Product":33,"Quantity":8,"Price":400000}]', @receipt_id = @r OUTPUT;
+EXEC dbo.sp_export_save @id = 248, @customer_id = 1, @receipt_date = '2026-12-22',
+    @note = N'Đơn hàng văn phòng', @user_id = 3,
+    @details = N'[{"FK_Product":10,"Quantity":5,"Price":25880000},
+                  {"FK_Product":33,"Quantity":8,"Price":400000}]',
+    @receipt_id = @r OUTPUT;
 ```
 
 Sau đó chạy lại đúng lệnh duyệt trên. Cùng câu `SELECT` cho kết quả:

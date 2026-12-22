@@ -4,10 +4,10 @@
 
 View (khung nhìn) là một câu lệnh `SELECT` được đặt tên và lưu trong cơ sở dữ liệu. View không lưu dữ liệu riêng: mỗi lần được truy vấn, SQL Server chạy lại câu `SELECT` đó trên các bảng gốc, nên kết quả luôn là dữ liệu hiện tại.
 
-Cú pháp chung trong T-SQL (phần trong ngoặc vuông là tùy chọn):
+Cú pháp chung trong T-SQL. `CREATE OR ALTER` tạo view mới nếu chưa có, sửa lại nếu đã có:
 
 ```sql
-CREATE [OR ALTER] VIEW ten_schema.ten_view
+CREATE OR ALTER VIEW ten_schema.ten_view
 AS
 SELECT cot_1, cot_2, ...
 FROM bang_1
