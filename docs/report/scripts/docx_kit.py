@@ -230,6 +230,8 @@ class Kit:
             cell = t.rows[0].cells[i]
             cell_text(cell, h, bold=True, size=size, align=WD_ALIGN_PARAGRAPH.CENTER)
             shade(cell, "D9E2F3")
+            for p in cell.paragraphs:  # dòng tiêu đề đi cùng dòng dữ liệu đầu tiên
+                p.paragraph_format.keep_with_next = True
         # lặp lại dòng tiêu đề khi bảng sang trang
         trpr = t.rows[0]._tr.get_or_add_trPr()
         th = OxmlElement("w:tblHeader")

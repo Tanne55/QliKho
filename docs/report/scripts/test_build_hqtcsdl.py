@@ -92,7 +92,9 @@ class BriefTests(BuildCase):
         shutil.copytree(REAL_ROOT / "docs/report/hqtcsdl/noi-dung", self.src / "noi-dung")
         doc = self.build()
         heads = [(p.style.name, p.text) for p in doc.paragraphs if p.style.name.startswith("Heading")]
-        self.assertEqual([(int(s[-1]), t) for s, t in heads if not re.match(r"3\.\d\.\d\.", t)], [
+        # người viết được thêm tiêu đề con; chỉ chốt chương, mục của đề và hai phần của 1.2.1.4
+        fixed = re.compile(r"(1\.1|1\.2|1\.2\.1\.\d|2\.\d|3\.\d)\. |(Biểu đồ CSDL quan hệ|Mô tả thuộc tính CSDL)$")
+        self.assertEqual([(int(s[-1]), t) for s, t in heads if s == "Heading 1" or fixed.match(t)], [
             (1, "CHƯƠNG 1. TÓM TẮT PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG"),
             (2, "1.1. Mô tả chung bài toán quản lý"),
             (2, "1.2. Phân tích và thiết kế hệ thống"),
@@ -189,7 +191,9 @@ class OtherTests(BuildCase):
                "![a](../a.png)", "## Tiêu đề `mã`", "| không có dòng kẻ |",
                "![Sơ đồ (v2) [1]](img/a.png)", "xem ![Sơ đồ [1]](img/a.png)", "<!-- TODO: viết sau -->",
                "chữ <!-- ghi chú", "-ý không cách", "-", "---|---|---", ":--|--:", "--- | ---",
-               "![chú `mã`](img/a.png)", "![chú **đậm**](img/a.png)"]
+               "![chú `mã`](img/a.png)", "![chú **đậm**](img/a.png)",
+               "•ý", "• ý", "–ý", "có\ttab", "- ý\tnữa", "{sql:tv1/x}", "xem {sql:tv1/x}", "<!— ghi chú —>",
+               "chữ <!– ghi chú", "chữ<br/>nữa", '<span style="x">chữ</span>']
         for line in bad:
             with self.subTest(line=line):
                 self.md(f"# Một\n\n{line}\n", rel="ch2/2-1.md")
@@ -225,6 +229,33 @@ class OtherTests(BuildCase):
                 self.assertIn(f"2-1.md:{line}:", log)
                 self.assertIn(hint, log)
                 self.assertEqual(log.count("2-1.md:"), 1, log)  # không kéo theo lỗi dây chuyền
+
+    def test_table_stays_with_its_title_and_header_repeats(self):
+        self.md("Câu dẫn thường.\n\n| c |\n|---|\n| 1 |\n\n**Bảng Roles:** vai trò.\n\n| a |\n|---|\n| 2 |\n")
+        doc = self.build()
+        keep = {p.text: p.paragraph_format.keep_with_next for p in doc.paragraphs}
+        self.assertIs(keep["Bảng Roles: vai trò."], True)
+        self.assertIsNone(keep["Câu dẫn thường."])
+        for table in doc.tables[-2:]:
+            header, row = table.rows
+            self.assertTrue(all(p.paragraph_format.keep_with_next for c in header.cells for p in c.paragraphs))
+            self.assertIsNone(row.cells[0].paragraphs[0].paragraph_format.keep_with_next)
+            self.assertIsNotNone(header._tr.find(f"{qn('w:trPr')}/{qn('w:tblHeader')}"))
+
+    def test_text_that_looks_like_syntax_is_accepted(self):
+        self.md("-5 là số âm\n\n-1,5 cũng vậy\n\nnếu a<b và c>d thì `x`\n\n"
+                "| Biểu thức | Nghĩa |\n|---|---|\n| `a | b` | phép `|` |\n")
+        doc = self.build()
+        texts = [p.text for p in doc.paragraphs]
+        for text in ("-5 là số âm", "-1,5 cũng vậy", "nếu a<b và c>d thì x"):
+            self.assertIn(text, texts)
+        self.assertEqual([c.text for c in doc.tables[-1].rows[1].cells], ["a | b", "phép |"])
+
+    def test_unclosed_code_in_table_cell_is_still_reported(self):
+        self.md("| a | b |\n|---|---|\n| hở `mã | x |\n")
+        code, log = self.run_build()
+        self.assertEqual(code, 1, log)
+        self.assertIn("1-1.md:3: dấu ` không khép", log)
 
     def test_table_without_leading_pipes_is_rejected(self):
         self.md("a | b\n---|---\n1 | 2\n")

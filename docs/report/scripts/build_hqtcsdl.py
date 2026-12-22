@@ -8,8 +8,8 @@ Sau đó cập nhật mục lục và xuất PDF bằng Word (đường dẫn tu
 Cú pháp Markdown được hiểu (mọi cú pháp khác bị báo lỗi kèm tên file và số dòng):
     # / ## / ### / ####   tiêu đề chương, mục, tiểu mục, phần (không dùng ** hay ` trong tiêu đề)
     đoạn văn              các dòng liền nhau là một đoạn; dùng được **đậm** và `mã`
-    - gạch đầu dòng       một cấp, mỗi ý một dòng
-    | a | b |             bảng, dòng thứ hai là |---|---|
+    - gạch đầu dòng       một cấp, mỗi ý một dòng ('-5' đầu dòng là số âm)
+    | a | b |             bảng, dòng thứ hai là |---|---|; đoạn **Nhãn:** ngay trên là tên bảng
     ![chú thích](img/ten.png)     đứng riêng một dòng; chú thích không dùng ** hay `
     {{sql:tv1/vw_product_list}}   chèn nguyên văn database/sql/tv1/vw_product_list.sql
     ```sql ... ```        câu lệnh gọi đối tượng, in nguyên văn, không đánh số mã nguồn
@@ -48,13 +48,18 @@ SQL_HELP = ("viết {{sql:tv1/tên}} đứng riêng một dòng: không có đu�
 IMAGE = re.compile(r"!\[([^\]]*)\]\((img/[^()\\:\s]+)\)")
 SQL = re.compile(r"\{\{sql:([\w-]+/[\w-]+)\}\}")
 SEPARATOR = re.compile(r"\|(\s*:?-+:?\s*\|)+")
+# chỉ tên thẻ thật, thuộc tính phải có =giá_trị: "a<b và c>d" là chữ thường
+HTML_TAG = (r"(?i)</?(a|b|i|u|s|p|br|hr|em|strong|span|div|img|font|center|code|pre|sub|sup|small|mark|kbd|"
+            r"table|thead|tbody|tr|td|th|ul|ol|li|h[1-6]|details|summary|blockquote)"
+            r"(\s+[\w-]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s<>\"']+))*\s*/?>")
 UNSUPPORTED_LINE = (
     (r"\s", "thụt đầu dòng (gạch đầu dòng lồng nhau, khối mã) không được hỗ trợ"),
     (r"~~~", "khối ~~~ không được hỗ trợ; dùng ```sql"),
     (r">", "trích dẫn > không được hỗ trợ"),
     (r"(-{3,}|\*{3,}|_{3,}|={3,})\s*$", "đường kẻ ngang không được hỗ trợ"),
     (r"(?=[^-]*-)(?=[^|:]*[|:])[|:\- ]+$", "bảng phải bắt đầu và kết thúc mỗi dòng bằng |"),
-    (r"-(?! )", "gạch đầu dòng phải có dấu cách sau '-' và có nội dung"),
+    (r"-(?![ \d])", "gạch đầu dòng phải có dấu cách sau '-' và có nội dung"),  # '-5' là số âm
+    (r"•|–(?=[^\s\d])", "gạch đầu dòng phải viết bằng '- ', không dùng • hay –"),
     (r"([*+]|\d+[.)])\s", "chỉ hỗ trợ gạch đầu dòng bằng '- '"),
 )
 
@@ -76,15 +81,26 @@ def inline_error(text):
             (r"!\[", IMAGE_HELP),
             (r"\[[^\]]*\]\([^)]*\)", "liên kết không được hỗ trợ"),
             (r"\{\{|\}\}", SQL_HELP),
-            (r"<!--", "chú thích <!-- --> không được hỗ trợ (sẽ bị in vào báo cáo)"),
-            (r"</?[A-Za-z][A-Za-z0-9]*(\s[^<>]*)?/?>", "thẻ HTML không được hỗ trợ (đặt trong `...`)")):
+            (r"(?<!\{)\{sql:", SQL_HELP),
+            (r"<!(--|—|–)", "chú thích <!-- --> không được hỗ trợ (sẽ bị in vào báo cáo)"),  # Word hay đổi -- thành —
+            (HTML_TAG, "thẻ HTML không được hỗ trợ (đặt trong `...`)")):
         if re.search(pattern, rest):
             return reason
     return None
 
 
 def cells_of(line):
-    return [c.strip() for c in line[1:-1].split("|")]
+    """Tách dòng bảng theo |, trừ dấu | nằm trong `mã`."""
+    pieces = line[1:-1].split("|")
+    cells = []
+    for piece in pieces:
+        if cells and cells[-1].count("`") % 2:  # đang ở giữa `mã`
+            cells[-1] += "|" + piece
+        else:
+            cells.append(piece)
+    if cells and cells[-1].count("`") % 2:  # ` không khép: tách thường để báo đúng lỗi
+        cells = pieces
+    return [c.strip() for c in cells]
 
 
 def parse_fence(lines, start):
@@ -132,6 +148,9 @@ def parse(text, name):
                 fail(error_line, reason)
             else:
                 blocks.append(("fence", number, code))
+            continue
+        if "\t" in lines[i - 1]:
+            fail(number, "dòng chứa ký tự tab; dùng dấu cách")
             continue
         unsupported = next((why for pattern, why in UNSUPPORTED_LINE if re.match(pattern, line)), None)
         if unsupported:
@@ -261,13 +280,15 @@ def column_widths(rows):
 
 
 def render(kit, blocks, root, name, missing):
-    for block in blocks:
+    for index, block in enumerate(blocks):
         kind, number = block[0], block[1]
         try:
             if kind == "h":
                 (kit.h1, kit.h2, kit.h3, kit.h4)[block[2] - 1](block[3])
             elif kind == "p":
-                kit.para(block[2])
+                # đoạn mở đầu bằng nhãn in đậm ngay trước bảng là tên bảng: không để rớt lại trang trước
+                title = block[2].startswith("**") and index + 1 < len(blocks) and blocks[index + 1][0] == "table"
+                kit.para(block[2], keep_next=title)
             elif kind == "ul":
                 kit.bullets([block[2]])
             elif kind == "fence":

@@ -11,6 +11,7 @@ function Test-Writable([string]$Path) {
 }
 
 $word = $null; $doc = $null; $proc = $null; $tmp = $null; $watch = $null; $failed = $false
+$state = [hashtable]::Synchronized(@{})  # tiến trình Word của script, cho luồng canh giờ
 $done = New-Object Threading.ManualResetEvent $false
 $step = 'kiểm tra file'
 try {
@@ -23,18 +24,40 @@ try {
     if (Test-Path -LiteralPath $Pdf) { Test-Writable $Pdf }
 
     $step = 'khởi động Word'
-    Add-Type -Namespace BaoCao -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);'
+    Add-Type -Namespace BaoCao -Name Win32 -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string title);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+'@
+    # canh giờ chạy từ trước khi mở Word: quá giờ thì tắt Word của mình để lệnh COM đang treo báo lỗi;
+    # nếu treo trước khi biết mã tiến trình thì không đoán, chỉ dừng script
+    $watch = [powershell]::Create().AddScript({
+            param($done, $state, $ms)
+            if ($done.WaitOne($ms)) { return }
+            for ($i = 0; $i -lt 300 -and -not $state.proc; $i++) { if ($done.WaitOne(100)) { return } }
+            if ($state.proc) {
+                if (-not $state.proc.HasExited) { $state.proc.Kill() }
+                'timeout'
+            }
+            else {
+                [Console]::Error.WriteLine('LỖI word_finalize: quá giờ khi đang khởi động Word. PDF chưa được cập nhật.')
+                [Console]::Error.WriteLine('Có thể còn một WINWORD.EXE ẩn: xem trong Task Manager (tab Details).')
+                [Environment]::Exit(1)
+            }
+        }).AddArgument($done).AddArgument($state).AddArgument($TimeoutSec * 1000)
+    $running = $watch.BeginInvoke()
     $startedAt = Get-Date
     $word = New-Object -ComObject Word.Application
     if ($word.Visible -or $word.Documents.Count -gt 0) {
         $word = $null
         throw 'COM trả về một cửa sổ Word đang chạy; không đụng vào nó.'
     }
-    # lấy mã tiến trình của đúng Word này qua cửa sổ của một tài liệu trống
-    $blank = $word.Documents.Add()
+    # lấy mã tiến trình của đúng Word này: đặt tiêu đề riêng rồi tìm cửa sổ (ẩn) mang tiêu đề đó
+    $tag = "baocao-$([guid]::NewGuid().ToString('N'))"
+    $word.Caption = $tag
+    $window = [BaoCao.Win32]::FindWindow('OpusApp', $tag)
+    if ($window -eq [IntPtr]::Zero) { throw 'Không xác định được tiến trình Word vừa tạo.' }
     $id = [uint32]0
-    [void][BaoCao.Win32]::GetWindowThreadProcessId([IntPtr]$word.ActiveWindow.Hwnd, [ref]$id)
-    $blank.Close($false)
+    [void][BaoCao.Win32]::GetWindowThreadProcessId($window, [ref]$id)
     $own = Get-Process -Id $id
     if ($own.ProcessName -ne 'WINWORD' -or $own.StartTime -lt $startedAt.AddSeconds(-2)) {
         $word = $null
@@ -42,14 +65,8 @@ try {
     }
     $proc = $own
     $null = $proc.Handle  # giữ handle: Kill() sau này không thể trúng tiến trình khác trùng mã
+    $state.proc = $proc
     $word.DisplayAlerts = 0
-
-    # quá giờ (Word treo ở hộp thoại ẩn) thì tắt Word của mình, lệnh COM đang chờ sẽ báo lỗi
-    $watch = [powershell]::Create().AddScript({
-            param($done, $proc, $ms)
-            if (-not $done.WaitOne($ms) -and -not $proc.HasExited) { $proc.Kill(); 'timeout' }
-        }).AddArgument($done).AddArgument($proc).AddArgument($TimeoutSec * 1000)
-    $running = $watch.BeginInvoke()
 
     $step = 'mở docx'
     $doc = $word.Documents.Open($Docx, $false, $false)
@@ -91,27 +108,33 @@ catch {
     [Console]::Error.WriteLine("PDF chưa được cập nhật.")
 }
 finally {
-    $done.Set() | Out-Null
-    if ($watch) {
-        if ($watch.EndInvoke($running) -contains 'timeout') {
-            [Console]::Error.WriteLine("Quá $TimeoutSec giây: đã tắt Word do script tạo (có thể nó đang chờ một hộp thoại).")
-        }
-        $watch.Dispose()
-    }
     if ($word) {
         $others = 0
         try { if ($doc) { $doc.Close($false) } } catch {}
-        try { $others = $word.Documents.Count } catch {}
+        if (-not ($proc -and $proc.HasExited)) {  # Word đã tắt thì không còn gì để hỏi
+            try { $others = @($word.Documents | Where-Object { $_ -and $_.FullName -ne $Docx }).Count } catch {}
+        }
         if ($others -gt 0) {
             # có người mở tài liệu khác vào đúng Word này: để nguyên cho họ
             try { $word.Visible = $true } catch {}
             [Console]::Error.WriteLine('Word này đang có tài liệu khác nên không tắt.')
         }
         else {
-            try { $word.Quit($false) } catch {}
-            if ($proc -and -not $proc.WaitForExit(20000)) { $proc.Kill() }
+            # không truyền tham số: Quit($false) báo lỗi trong PowerShell vì tham số COM là ref
+            try { $word.Quit() } catch {}
+            try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($word) } catch {}
+            if ($proc -and -not $proc.WaitForExit(20000)) {
+                [Console]::Error.WriteLine('Word không tự thoát, đã tắt tiến trình do script tạo.')
+                $proc.Kill()
+            }
         }
-        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($word)
+    }
+    $done.Set() | Out-Null
+    if ($watch) {
+        if ($watch.EndInvoke($running) -contains 'timeout') {
+            [Console]::Error.WriteLine("Quá $TimeoutSec giây: đã tắt Word do script tạo (có thể nó đang chờ một hộp thoại).")
+        }
+        $watch.Dispose()
     }
     if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     try { [Console]::OutputEncoding = $oldEncoding } catch {}
