@@ -3,13 +3,14 @@
 namespace App\Models\Views;
 
 use Illuminate\Database\Eloquent\Model;
-use LogicException;
 
 /**
  * Chỉ đọc, trỏ vào view dbo.vw_product_list.
  */
 class ProductListItem extends Model
 {
+    use ReadOnlyView;
+
     protected $table = "vw_product_list";
     protected $primaryKey = "Id";
 
@@ -27,15 +28,5 @@ class ProductListItem extends Model
     public function isLowStock() : bool
     {
         return $this->StockStatus !== "ok";
-    }
-
-    public function save(array $options = [])
-    {
-        throw new LogicException("vw_product_list chỉ đọc");
-    }
-
-    public function delete()
-    {
-        throw new LogicException("vw_product_list chỉ đọc");
     }
 }

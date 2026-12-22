@@ -86,13 +86,13 @@ class ReceiptSeeder extends Seeder
             }
         }
 
-        $this->seedPendingReceipts($service, $faker, $supplierIds, $customerIds, $products, $staff);
+        $this->seedPendingReceipts($service, $faker, $supplierIds, $customerIds, $products, $staff, $approver);
     }
 
     /**
      * Vài phiếu nháp (chờ duyệt) và một phiếu đã hủy để Dashboard có dữ liệu.
      */
-    private function seedPendingReceipts(StockService $service, $faker, array $supplierIds, array $customerIds, $products, $staff) : void
+    private function seedPendingReceipts(StockService $service, $faker, array $supplierIds, array $customerIds, $products, $staff, User $approver) : void
     {
         $today = Carbon::today()->toDateString();
 
@@ -109,7 +109,7 @@ class ReceiptSeeder extends Seeder
             ], $staff->random());
 
             if ($i === 2) {
-                $service->cancel($receipt);
+                $service->cancel($receipt, $approver);
             }
         }
 

@@ -52,8 +52,8 @@
             <tr>
                 <td>{{ $row->Code }}</td>
                 <td>{{ $row->ReceiptDate->format('d/m/Y') }}</td>
-                <td>{{ $row->supplier?->Name }}</td>
-                <td>{{ $row->creator?->name }}</td>
+                <td>{{ $row->SupplierName }}</td>
+                <td>{{ $row->CreatorName }}</td>
                 <td class="text-end">{{ number_format($row->TotalAmount, 0, ',', '.') }}</td>
                 <td>@include('partials.status', ['status' => $row->Status])</td>
                 <td><a href="{{ route('imports.show', $row->Id) }}" class="btn btn-primary btn-sm">Xem chi tiết</a></td>

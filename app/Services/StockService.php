@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Database\Procedure;
 use App\Exceptions\BusinessException;
 use App\Models\ExportReceipt;
 use App\Models\ImportReceipt;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Mọi thay đổi tồn kho đều đi qua service này: cập nhật Products.Quantity và ghi thẻ kho (StockMovements)
  * trong cùng một transaction, khóa dòng sản phẩm để tránh 2 phiếu duyệt cùng lúc làm sai số.
+ * Phiếu nhập, hủy và xóa phiếu do procedure của SQL Server thực hiện; lưu/duyệt phiếu xuất còn làm ở PHP.
  */
 class StockService
 {
@@ -43,29 +45,16 @@ class StockService
      */
     public function saveImport(array $data, User $user, ?ImportReceipt $receipt = null) : ImportReceipt
     {
-        return DB::transaction(function () use ($data, $user, $receipt) {
-            $header = [
-                "FK_Supplier" => $data["FK_Supplier"],
-                "ReceiptDate" => $data["ReceiptDate"],
-                "Note" => $data["Note"] ?? null,
-                "TotalAmount" => $this->sumAmount($data["details"]),
-            ];
+        $out = Procedure::call("sp_import_save", [
+            $receipt?->Id,
+            $data["FK_Supplier"],
+            Carbon::parse($data["ReceiptDate"])->toDateString(),
+            $data["Note"] ?? null,
+            $user->id,
+            json_encode(array_values($data["details"])),
+        ], ["receipt_id" => "BIGINT"]);
 
-            if ($receipt) {
-                $receipt = $this->lockDraft($receipt);
-                $receipt->update($header);
-                $receipt->details()->delete();
-            } else {
-                $receipt = ImportReceipt::create($header + [
-                    "Code" => $this->nextCode(ImportReceipt::class, "PN"),
-                    "FK_CreatedBy" => $user->id,
-                    "Status" => self::DRAFT,
-                ]);
-            }
-
-            $receipt->details()->createMany($this->buildDetails($data["details"]));
-            return $receipt;
-        });
+        return ImportReceipt::findOrFail($out["receipt_id"]);
     }
 
     public function saveExport(array $data, User $user, ?ExportReceipt $receipt = null) : ExportReceipt
@@ -97,25 +86,18 @@ class StockService
 
     /**
      * Xóa phiếu nháp (phiếu đã duyệt/hủy giữ lại làm lịch sử).
+     * $actor mặc định là người đang đăng nhập.
      */
-    public function deleteDraft(Model $receipt) : void
+    public function deleteDraft(Model $receipt, ?User $actor = null) : void
     {
-        DB::transaction(function () use ($receipt) {
-            $this->lockDraft($receipt)->delete();
-        });
+        $this->callReceiptProcedure("sp_receipt_delete_draft", $receipt, $actor);
     }
 
     public function approveImport(ImportReceipt $receipt, User $approver, ?Carbon $at = null) : ImportReceipt
     {
-        return DB::transaction(function () use ($receipt, $approver, $at) {
-            $receipt = $this->lockDraft($receipt);
+        Procedure::call("tx_import_approve", [$receipt->Id, $approver->id, $at?->format("Y-m-d H:i:s")]);
 
-            foreach ($receipt->details as $detail) {
-                $this->changeStock($detail->FK_Product, $detail->Quantity, StockMovement::IMPORT, $receipt, $receipt->ReceiptDate);
-            }
-
-            return $this->markApproved($receipt, $approver, $at);
-        });
+        return $receipt->fresh();
     }
 
     public function approveExport(ExportReceipt $receipt, User $approver, ?Carbon $at = null) : ExportReceipt
@@ -133,14 +115,13 @@ class StockService
 
     /**
      * Chỉ hủy được phiếu nháp; phiếu đã duyệt đã tác động tồn kho nên không cho hủy.
+     * $actor mặc định là người đang đăng nhập.
      */
-    public function cancel(Model $receipt) : Model
+    public function cancel(Model $receipt, ?User $actor = null) : Model
     {
-        return DB::transaction(function () use ($receipt) {
-            $receipt = $this->lockDraft($receipt);
-            $receipt->update(["Status" => self::CANCELLED]);
-            return $receipt;
-        });
+        $this->callReceiptProcedure("sp_receipt_cancel", $receipt, $actor);
+
+        return $receipt->fresh();
     }
 
     /**
@@ -169,6 +150,16 @@ class StockService
         ]);
 
         return $product;
+    }
+
+    /**
+     * Procedure dùng chung cho phiếu nhập và phiếu xuất: (@type, @receipt_id, @actor_id).
+     */
+    private function callReceiptProcedure(string $procedure, Model $receipt, ?User $actor) : void
+    {
+        $type = $receipt instanceof ImportReceipt ? "import" : "export";
+
+        Procedure::call($procedure, [$type, $receipt->Id, ($actor ?? auth()->user())?->id]);
     }
 
     private function buildDetails(array $details) : array

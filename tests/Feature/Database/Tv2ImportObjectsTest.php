@@ -1,0 +1,306 @@
+<?php
+
+namespace Tests\Feature\Database;
+
+use App\Database\Procedure;
+use App\Exceptions\BusinessException;
+use App\Models\Customer;
+use App\Models\ExportReceipt;
+use App\Models\ImportReceipt;
+use App\Models\ImportReceiptDetail;
+use App\Models\Product;
+use App\Models\Role;
+use App\Models\StockMovement;
+use App\Models\Supplier;
+use App\Models\User;
+use App\Models\Views\ImportReceiptListItem;
+use App\Services\StockService;
+use Carbon\Carbon;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Database\QueryException;
+use LogicException;
+use Tests\TestCase;
+use Tests\TruncatesDatabase;
+
+/**
+ * TV2 - Phiếu nhập (+ procedure phụ trợ phiếu).
+ */
+class Tv2ImportObjectsTest extends TestCase
+{
+    use TruncatesDatabase;
+
+    private User $manager;
+    private User $staff;
+    private Supplier $supplier;
+    private Product $a;
+    private Product $b;
+    private StockService $service;
+
+    protected function setUp() : void
+    {
+        parent::setUp();
+        $this->seed(RoleSeeder::class);
+
+        $this->manager = User::factory()->role(Role::MANAGER)->create();
+        $this->staff = User::factory()->role(Role::STAFF)->create();
+        $this->supplier = Supplier::factory()->create(['Name' => 'Công ty Ánh Dương']);
+        [$this->a, $this->b] = Product::factory()->count(2)->create(['Quantity' => 0]);
+        $this->service = app(StockService::class);
+    }
+
+    public function test_fn_next_receipt_code() : void
+    {
+        foreach (['PN', 'PX', 'KK'] as $prefix) {
+            $this->assertSame("{$prefix}00001", Procedure::scalar('fn_next_receipt_code', [$prefix]));
+        }
+
+        $first = $this->draft();
+        $this->assertSame('PN00002', Procedure::scalar('fn_next_receipt_code', ['PN']));
+        $this->assertNull(Procedure::scalar('fn_next_receipt_code', ['XX']));
+
+        // Theo số lớn nhất trong Code, không theo Id (DELETE không reset identity)
+        $this->service->deleteDraft($first, $this->staff);
+        $this->assertSame('PN00001', $this->draft()->Code);
+    }
+
+    public function test_sp_import_save_creates_and_updates() : void
+    {
+        $receipt = $this->service->saveImport($this->data([[$this->a->Id, 10, 1000], [$this->b->Id, 2, 500]], 'Hàng đợt một'), $this->staff);
+
+        $this->assertSame('PN00001', $receipt->Code);
+        $this->assertSame('draft', $receipt->Status);
+        $this->assertSame('Hàng đợt một', $receipt->Note);
+        $this->assertEquals($this->staff->id, $receipt->FK_CreatedBy);
+        $this->assertEquals(11000, $receipt->TotalAmount);
+        $this->assertNotNull($receipt->CreatedAt);
+        $this->assertEquals([10000, 1000], $receipt->details()->orderBy('Id')->pluck('Amount')->all());
+
+        // Sửa: thay toàn bộ chi tiết, giữ mã và người lập
+        $updated = $this->service->saveImport($this->data([[$this->b->Id, 3, '700.50']]), $this->manager, $receipt);
+
+        $this->assertSame($receipt->Id, $updated->Id);
+        $this->assertSame('PN00001', $updated->Code);
+        $this->assertNull($updated->Note);
+        $this->assertEquals($this->staff->id, $updated->FK_CreatedBy);
+        $this->assertEquals(2101.5, $updated->TotalAmount);
+        $this->assertSame(1, $updated->details()->count());
+        $this->assertSame(1, ImportReceiptDetail::count());
+    }
+
+    public function test_sp_import_save_rejects_missing_or_approved() : void
+    {
+        $receipt = $this->approved();
+        $this->assertBusinessError('Phiếu PN00001 không còn ở trạng thái nháp', fn () => $this->service->saveImport($this->data([[$this->b->Id, 1, 1]]), $this->staff, $receipt));
+        $this->assertSame(1, $receipt->details()->count());
+        $this->assertEquals($this->a->Id, $receipt->details()->first()->FK_Product);
+
+        $gone = $this->draft();
+        ImportReceipt::whereKey($gone->Id)->delete();
+        $this->assertBusinessError('Phiếu không tồn tại', fn () => $this->service->saveImport($this->data([[$this->b->Id, 1, 1]]), $this->staff, $gone));
+    }
+
+    public function test_trigger_blocks_editing_approved() : void
+    {
+        $receipt = $this->approved();
+
+        $this->assertTriggerError('Phiếu PN00001 không còn ở trạng thái nháp', fn () => ImportReceipt::whereKey($receipt->Id)->update(['Note' => 'x']));
+        $this->assertNull($receipt->fresh()->Note);
+
+        // Một câu lệnh đụng nhiều dòng: một phiếu đã duyệt là chặn cả câu lệnh
+        $draft = $this->draft();
+        $this->assertTriggerError('Phiếu PN00001 không còn ở trạng thái nháp', fn () => ImportReceipt::query()->update(['Note' => 'x']));
+        $this->assertNull($draft->fresh()->Note);
+    }
+
+    public function test_trigger_checks_new_status() : void
+    {
+        $receipt = $this->draft();
+        $query = fn () => ImportReceipt::whereKey($receipt->Id);
+
+        $this->assertTriggerError('Trạng thái phiếu không hợp lệ: done', fn () => $query()->update(['Status' => 'done']));
+        $this->assertTriggerError('Phiếu đã duyệt phải có người duyệt', fn () => $query()->update(['Status' => 'approved']));
+        $this->assertSame('draft', $receipt->fresh()->Status);
+    }
+
+    public function test_tx_import_approve_updates_stock_once() : void
+    {
+        $receipt = $this->draft();
+        $approved = $this->service->approveImport($receipt, $this->manager, Carbon::parse('2026-01-02 09:30:00'));
+
+        $this->assertSame('approved', $approved->Status);
+        $this->assertEquals($this->manager->id, $approved->FK_ApprovedBy);
+        $this->assertSame('2026-01-02 09:30', $approved->ApprovedAt->format('Y-m-d H:i'));
+        $this->assertSame(10, $this->a->fresh()->Quantity);
+
+        $movement = StockMovement::sole();
+        $this->assertSame('import', $movement->Type);
+        $this->assertSame('ImportReceipt', $movement->RefType);
+        $this->assertEquals($receipt->Id, $movement->RefId);
+        $this->assertSame('PN00001', $movement->RefCode);
+        $this->assertSame(10, $movement->Quantity);
+        $this->assertSame(10, $movement->BalanceAfter);
+        $this->assertSame($receipt->ReceiptDate->toDateString(), $movement->MovementDate->toDateString());
+        $this->assertNotNull($movement->CreatedAt);
+
+        $this->assertBusinessError('Phiếu PN00001 không còn ở trạng thái nháp', fn () => $this->service->approveImport($receipt, $this->manager));
+        $this->assertSame(10, $this->a->fresh()->Quantity);
+        $this->assertSame(1, StockMovement::count());
+    }
+
+    public function test_tx_import_approve_repeated_product_lines() : void
+    {
+        $this->a->update(['Quantity' => 1]);
+        $receipt = $this->service->saveImport($this->data([[$this->a->Id, 10, 1], [$this->b->Id, 4, 1], [$this->a->Id, 5, 1]]), $this->staff);
+
+        $approved = $this->service->approveImport($receipt, $this->manager);
+
+        $this->assertNotNull($approved->ApprovedAt);
+        $this->assertSame(16, $this->a->fresh()->Quantity);
+        $this->assertSame(4, $this->b->fresh()->Quantity);
+        $this->assertSame([11, 4, 16], StockMovement::orderBy('Id')->pluck('BalanceAfter')->all());
+    }
+
+    public function test_tx_import_approve_rejects_staff_and_missing() : void
+    {
+        $receipt = $this->draft();
+
+        $this->assertBusinessError('Bạn không có quyền duyệt phiếu', fn () => $this->service->approveImport($receipt, $this->staff));
+        $this->assertSame('draft', $receipt->fresh()->Status);
+        $this->assertSame(0, $this->a->fresh()->Quantity);
+
+        ImportReceipt::whereKey($receipt->Id)->delete();
+        $this->assertBusinessError('Phiếu không tồn tại', fn () => $this->service->approveImport($receipt, $this->manager));
+    }
+
+    public function test_cancel_receipts() : void
+    {
+        $receipt = $this->draft();
+
+        $this->assertBusinessError('Bạn không có quyền hủy phiếu', fn () => $this->service->cancel($receipt, $this->staff));
+        // Không truyền actor và chưa đăng nhập (CLI)
+        $this->assertBusinessError('Bạn không có quyền hủy phiếu', fn () => $this->service->cancel($receipt));
+        $this->assertSame('draft', $receipt->fresh()->Status);
+
+        $this->assertSame('cancelled', $this->service->cancel($receipt, $this->manager)->Status);
+        $this->assertBusinessError('Phiếu PN00001 không còn ở trạng thái nháp', fn () => $this->service->cancel($receipt, $this->manager));
+
+        $this->actingAs($this->manager);
+        $this->assertSame('cancelled', $this->service->cancel($this->draft())->Status);
+
+        // Phiếu xuất dùng chung procedure; chưa có trigger nên procedure phải tự chặn
+        $export = $this->export('approved');
+        $this->assertBusinessError('Phiếu PX00001 không còn ở trạng thái nháp', fn () => $this->service->cancel($export, $this->manager));
+        $this->assertSame('approved', $export->fresh()->Status);
+
+        $draft = $this->export('draft', 'PX00002');
+        $this->assertSame('cancelled', $this->service->cancel($draft, $this->manager)->Status);
+
+        ExportReceipt::whereKey($draft->Id)->delete();
+        $this->assertBusinessError('Phiếu không tồn tại', fn () => $this->service->cancel($draft, $this->manager));
+    }
+
+    public function test_delete_draft_ownership() : void
+    {
+        $receipt = $this->draft();
+        $other = User::factory()->role(Role::STAFF)->create();
+
+        $this->assertBusinessError('Bạn chỉ được xóa phiếu nháp do mình tạo', fn () => $this->service->deleteDraft($receipt, $other));
+        $this->assertBusinessError('Bạn chỉ được xóa phiếu nháp do mình tạo', fn () => $this->service->deleteDraft($receipt));
+        $this->assertNotNull($receipt->fresh());
+
+        $this->service->deleteDraft($receipt, $this->staff);
+        $this->assertNull($receipt->fresh());
+        $this->assertSame(0, ImportReceiptDetail::count());
+        $this->assertBusinessError('Phiếu không tồn tại', fn () => $this->service->deleteDraft($receipt, $this->staff));
+
+        // Quản lý xóa được phiếu của người khác, nhưng không xóa được phiếu đã duyệt
+        $this->actingAs($this->manager);
+        $mine = $this->draft();
+        $this->service->deleteDraft($mine);
+        $this->assertNull($mine->fresh());
+
+        $approved = $this->approved();
+        $this->assertBusinessError("Phiếu {$approved->Code} không còn ở trạng thái nháp", fn () => $this->service->deleteDraft($approved));
+        $this->assertNotNull($approved->fresh());
+
+        $export = $this->export('draft');
+        $this->service->deleteDraft($export);
+        $this->assertNull($export->fresh());
+    }
+
+    public function test_view_import_receipts() : void
+    {
+        $receipt = $this->service->saveImport($this->data([[$this->a->Id, 10, 1000], [$this->b->Id, 2, 500]]), $this->staff);
+
+        $row = ImportReceiptListItem::findOrFail($receipt->Id);
+        $this->assertSame('PN00001', $row->Code);
+        $this->assertSame('Công ty Ánh Dương', $row->SupplierName);
+        $this->assertSame($this->staff->name, $row->CreatorName);
+        $this->assertNull($row->ApproverName);
+        $this->assertSame(2, $row->ItemCount);
+        $this->assertSame(11000.0, $row->TotalAmount);
+        $this->assertSame($receipt->ReceiptDate->toDateString(), $row->ReceiptDate->toDateString());
+
+        $this->service->approveImport($receipt, $this->manager);
+        $this->assertSame($this->manager->name, ImportReceiptListItem::findOrFail($receipt->Id)->ApproverName);
+
+        $this->actingAs($this->staff)->get('/imports?search=PN00001&status=approved')
+            ->assertOk()->assertSee('PN00001')->assertSee('Công ty Ánh Dương')->assertSee($this->staff->name);
+        $this->get('/imports?status=draft')->assertOk()->assertDontSee('PN00001');
+
+        $this->expectException(LogicException::class);
+        $row->delete();
+    }
+
+    private function data(array $lines, ?string $note = null) : array
+    {
+        return [
+            'FK_Supplier' => $this->supplier->Id,
+            'ReceiptDate' => now()->toDateString(),
+            'Note' => $note,
+            'details' => array_map(fn ($l) => ['FK_Product' => $l[0], 'Quantity' => $l[1], 'Price' => $l[2]], $lines),
+        ];
+    }
+
+    private function draft() : ImportReceipt
+    {
+        return $this->service->saveImport($this->data([[$this->a->Id, 10, 1000]]), $this->staff);
+    }
+
+    private function approved() : ImportReceipt
+    {
+        return $this->service->approveImport($this->draft(), $this->manager);
+    }
+
+    private function export(string $status, string $code = 'PX00001') : ExportReceipt
+    {
+        return ExportReceipt::create([
+            'Code' => $code,
+            'FK_Customer' => Customer::factory()->create()->Id,
+            'FK_CreatedBy' => $this->staff->id,
+            'FK_ApprovedBy' => $status === 'approved' ? $this->manager->id : null,
+            'Status' => $status,
+            'ReceiptDate' => now()->toDateString(),
+        ]);
+    }
+
+    private function assertBusinessError(string $message, callable $action) : void
+    {
+        try {
+            $action();
+            $this->fail("Không có lỗi: {$message}");
+        } catch (BusinessException $e) {
+            $this->assertSame($message, $e->getMessage());
+        }
+    }
+
+    private function assertTriggerError(string $message, callable $action) : void
+    {
+        try {
+            $action();
+            $this->fail("Trigger không chặn: {$message}");
+        } catch (QueryException $e) {
+            $this->assertSame($message, Procedure::businessMessage($e->getPrevious()));
+        }
+    }
+}

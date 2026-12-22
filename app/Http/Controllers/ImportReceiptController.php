@@ -6,6 +6,7 @@ use App\Models\ImportReceipt;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\Supplier;
+use App\Models\Views\ImportReceiptListItem;
 use App\Services\StockService;
 use Illuminate\Http\Request;
 
@@ -25,7 +26,7 @@ class ImportReceiptController extends Controller
      */
     public function index(Request $request)
     {
-        $query = ImportReceipt::with(['supplier', 'creator'])
+        $query = ImportReceiptListItem::query()
             ->orderByDesc('ReceiptDate')
             ->orderByDesc('Id');
 

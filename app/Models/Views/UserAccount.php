@@ -3,13 +3,14 @@
 namespace App\Models\Views;
 
 use Illuminate\Database\Eloquent\Model;
-use LogicException;
 
 /**
  * Chỉ đọc, trỏ vào view dbo.vw_user_accounts.
  */
 class UserAccount extends Model
 {
+    use ReadOnlyView;
+
     protected $table = "vw_user_accounts";
     protected $primaryKey = "id";
 
@@ -22,14 +23,4 @@ class UserAccount extends Model
         "ExportCount" => "integer",
         "created_at" => "datetime",
     ];
-
-    public function save(array $options = [])
-    {
-        throw new LogicException("vw_user_accounts chỉ đọc");
-    }
-
-    public function delete()
-    {
-        throw new LogicException("vw_user_accounts chỉ đọc");
-    }
 }
