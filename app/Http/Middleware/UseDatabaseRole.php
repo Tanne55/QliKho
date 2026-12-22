@@ -110,7 +110,8 @@ class UseDatabaseRole
     }
 
     /**
-     * Không tham số hóa được: EXECUTE AS trong câu lệnh có tham số hết hiệu lực khi câu lệnh đó kết thúc.
+     * Ghép chuỗi được vì tên chỉ lấy từ GUEST và DB_USERS. Không đặt trong EXEC('...'): EXECUTE AS ở đó
+     * hết hiệu lực ngay khi chuỗi chạy xong.
      */
     private function executeAs(string $dbUser) : void
     {

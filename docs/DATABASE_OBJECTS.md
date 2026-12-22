@@ -123,8 +123,9 @@ Cài đặt trong [DbSecurity](../app/Database/DbSecurity.php):
 
 ### Ma trận quyền
 
-Mỗi dòng là quyền cấp thêm cho role đó; role đứng sau có cả các dòng phía trên. Riêng `DENY` thắng mọi `GRANT`,
-kể cả với admin.
+Mỗi dòng là quyền cấp thêm cho role đó; role đứng sau có cả các dòng phía trên. `DENY` thắng `GRANT`,
+kể cả với admin. Ngoại lệ: `GRANT` theo cột thắng `DENY` ở mức bảng, nhưng các bảng bị `DENY` dưới đây không có `GRANT` theo cột.
+`DENY` cũng không áp dụng cho `dbo` và `sysadmin`.
 
 | Role | Quyền | Đối tượng (`dbo.`) |
 |---|---|---|
@@ -161,6 +162,11 @@ SQL Server không chặn được:
   `qlkho_manager` có thể duyệt phiếu bằng mã của admin; dưới `qlkho_staff` có thể truyền mã của quản lý để sửa phiếu của người khác.
 - **Bảng `users` theo từng dòng.** `qlkho_guest` phải đọc được `users.password` (dạng băm) để đăng nhập, nên mọi vai trò đều đọc được.
   `qlkho_staff` có `UPDATE (password)` để tự đổi mật khẩu, và quyền theo cột áp dụng cho mọi dòng, kể cả dòng của admin.
+  Tương tự, `qlkho_guest` (và mọi vai trò) đọc và ghi được `remember_token` của mọi dòng, vì chức năng "Ghi nhớ đăng nhập" cần cột này.
+- **SQL injection.** Lệnh bị chèn có thể gọi `REVERT` để trở về user của kết nối (`dbo`), nên 4 role không giữ được kẻ chèn lệnh.
+  Cách phòng hiện có là truyền dữ liệu bằng tham số. Hai cách siết thêm, cần làm cùng nhau: (1) `EXECUTE AS USER … WITH COOKIE INTO`,
+  khi đó `REVERT` không kèm cookie bị từ chối (Msg 15591); (2) kết nối bằng một login ít quyền, chỉ có `IMPERSONATE` trên 4 user, thay cho
+  `dbo`. Chỉ làm (2) thì lệnh bị chèn vẫn `REVERT` rồi `EXECUTE AS USER = 'qlkho_admin'` được.
 
 Vì sao chấp nhận: 4 database user tạo `WITHOUT LOGIN` nên không ai đăng nhập SQL Server trực tiếp bằng chúng. Muốn chạy lệnh dưới
 các user này phải có sẵn một phiên có quyền `IMPERSONATE` (vd. `dbo`) hoặc lợi dụng lỗi SQL injection của ứng dụng. Việc xác định
