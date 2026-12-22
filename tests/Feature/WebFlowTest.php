@@ -179,6 +179,9 @@ class WebFlowTest extends TestCase
             $this->actingAs($this->admin)->get($page)->assertOk();
         }
 
+        Product::factory()->count(15)->create();
+        $this->get('/stocks')->assertSeeTextInOrder(['Hiển thị', '1', 'đến', '15', 'trong tổng số', '16', 'kết quả']);
+
         $this->post('/logout');
         $this->get('/login')->assertOk();
         $this->get('/register')->assertOk();
