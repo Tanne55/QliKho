@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 
 import build_hqtcsdl
@@ -209,8 +210,6 @@ class OtherTests(BuildCase):
         self.assertEqual(self.code_blocks(doc), [sql])
         self.assertNotIn("Mã nguồn", self.all_text(doc))
         self.assertEqual([p.text for p in doc.paragraphs if p.text.startswith("Đoạn")], ["Đoạn trước", "Đoạn sau"])
-        table = doc.tables[-1]
-        self.assertIsNone(table.rows[0]._tr.find(f"{qn('w:trPr')}/{qn('w:cantSplit')}"))
 
     def test_sql_fence_errors(self):
         cases = {  # nội dung đặt từ dòng 3 -> (dòng báo lỗi, gợi ý)
@@ -219,8 +218,10 @@ class OtherTests(BuildCase):
             "```\nSELECT 1;\n```": (3, "```sql"),
             "```SQL\nSELECT 1;\n```": (3, "```sql"),
             "```sql\n\n  \n```": (3, "trống"),
-            "```sql\nSELECT 1;\ncreate  or\talter VIEW v AS SELECT 1 a;\n```": (5, "{{sql:tvN/tên}}"),
+            "```sql\nSELECT 1;\ncreate  or\talter VIEW [dbo].[vw_that] AS SELECT 1 a;\n```": (5, "{{sql:tv1/vw_that}}"),
+            "```sql\nCREATE OR ALTER PROC\n  dbo.VW_THAT AS SELECT 1;\n```": (4, "{{sql:tv1/vw_that}}"),
         }
+        self.write("database/sql/tv1/vw_that.sql", "CREATE OR ALTER VIEW dbo.vw_that AS SELECT 1 a;\n")
         for text, (line, hint) in cases.items():
             with self.subTest(text=text):
                 self.md(f"# Một\n\n{text}\n", rel="ch2/2-1.md")
@@ -326,6 +327,125 @@ class OtherTests(BuildCase):
         self.md("# Hai\n", rel="ch1/1-2-1-1.md")
         doc = self.build()
         self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 1"], ["Hai"])
+
+
+class LayoutTests(BuildCase):
+    @staticmethod
+    def cant_split(table):
+        return table.rows[0]._tr.find(f"{qn('w:trPr')}/{qn('w:cantSplit')}") is not None
+
+    def test_tab_in_any_table_row_is_rejected(self):
+        for row, line in ((0, 3), (1, 4), (2, 5), (3, 6)):
+            with self.subTest(row=row):
+                rows = ["| a | b |", "|---|---|", "| 1 | 2 |", "| 3 | 4 |"]
+                rows[row] = rows[row].replace(" | ", " |\t", 1).replace("|---|", "|---|\t")
+                self.md("# Một\n\n" + "\n".join(rows) + "\n")
+                code, log = self.run_build()
+                self.assertEqual(code, 1, log)
+                self.assertIn(f"1-1.md:{line}: dòng chứa ký tự tab", log)
+
+    def test_general_syntax_with_placeholder_name_is_valid(self):
+        self.write("database/sql/tv1/vw_that.sql", "SELECT 1;\n")
+        sql = "CREATE OR ALTER VIEW dbo.ten_view AS\nSELECT * FROM dbo.vw_that;\nCREATE [OR ALTER] VIEW x.y"
+        self.md(f"```sql\n{sql}\n```\n")
+        self.assertEqual(self.code_blocks(self.build()), [sql])
+
+    def test_label_paragraph_stays_with_next_block(self):
+        self.md("**Mục đích**\n\nnội dung\n\n**Mã lệnh:**\n\n```sql\nSELECT 1;\n```\n\n"
+                "**Kết quả chạy**\n\n| a |\n|---|\n| 1 |\n\n**Chú ý** đây là câu thường.\n\nhết\n")
+        keep = {p.text: p.paragraph_format.keep_with_next for p in self.build().paragraphs}
+        for label in ("Mục đích", "Mã lệnh:", "Kết quả chạy"):
+            self.assertIs(keep[label], True, label)
+        self.assertIsNone(keep["Chú ý đây là câu thường."])
+
+    def test_short_sql_block_stays_on_one_page(self):
+        short, long = ["SELECT 1;"] * 15, ["SELECT 2;"] * 16
+        self.write("database/sql/tv1/a.sql", "SELECT 3;\n")
+        self.md("```sql\n%s\n```\n\n```sql\n%s\n```\n\n{{sql:tv1/a}}\n" % ("\n".join(short), "\n".join(long)))
+        tables = [t for t in self.build().tables if len(t.columns) == 1]
+        self.assertEqual([self.cant_split(t) for t in tables], [True, False, False])
+
+    def test_column_is_wide_enough_for_its_longest_word(self):
+        prose = "mô tả rất dài " * 12
+        self.md(f"| Đối tượng | Số phiếu | Thành tiền | Mô tả | Ghi chú |\n|---|---|---|---|---|\n"
+                f"| `sp_report_import_export` | PN00046 | 174,000,000 | {prose} | {prose} |\n")
+        code, log = self.run_build()
+        self.assertEqual(code, 0, log)
+        self.assertNotIn("Cảnh báo", log)
+        table = Document(str(self.out / "N01_K66A_BaoCao.docx")).tables[-1]
+        widths = [c.width.cm for c in table.columns]
+        self.assertLessEqual(sum(widths), 16.01)
+        # Consolas 9.5pt: 23 ký tự = 4.2 cm; Times 11.5pt: "174,000,000" = 1.83 cm; lề ô 0.38 cm
+        self.assertGreaterEqual(widths[0], 4.55)
+        self.assertGreaterEqual(widths[1], 2.0)
+        self.assertGreaterEqual(widths[2], 2.2)
+        self.assertNotIn("\u200b", table.rows[1].cells[0].text)
+
+    def test_word_that_cannot_fit_wraps_at_underscore_and_warns(self):
+        names = [f"`trg_import_receipts_update_{i}.dbo`" for i in range(5)]
+        self.md("# Một\n\n| a | b | c | d | e |\n|---|---|---|---|---|\n| " + " | ".join(names) + " |\n")
+        code, log = self.run_build()
+        self.assertEqual(code, 0, log)
+        self.assertIn("Cảnh báo: noi-dung/ch1/1-1.md:5:", log)
+        cell = Document(str(self.out / "N01_K66A_BaoCao.docx")).tables[-1].rows[1].cells[0]
+        self.assertIn("_\u200b", cell.text)
+        self.assertEqual(cell.text.replace("\u200b", ""), "trg_import_receipts_update_0.dbo")
+
+    def test_hyphenated_code_is_not_split_when_it_can_fit(self):
+        self.md(f"| Mã | Mô tả |\n|---|---|\n| KHO-HANG-HA-NOI-0001 | {'mô tả rất dài ' * 12} |\n")
+        code, log = self.run_build()
+        self.assertNotIn("Cảnh báo", log)
+        widths = [c.width.cm for c in Document(str(self.out / "N01_K66A_BaoCao.docx")).tables[-1].columns]
+        self.assertGreaterEqual(widths[0], 5.0)
+
+    def test_one_unfittable_word_does_not_squeeze_the_others(self):
+        url = "`learn.microsoft.com/en-us/sql/relational-databases/security/authentication-access/database-level-roles`"
+        self.md(f"| Số phiếu | Tên | Nguồn |\n|---|---|---|\n| PN00046 | StockMovements | {url} |\n")
+        code, log = self.run_build()
+        self.assertEqual(code, 0, log)
+        self.assertEqual(log.count("Cảnh báo:"), 1, log)
+        self.assertIn("1-1.md:3: cột 3", log)
+        table = Document(str(self.out / "N01_K66A_BaoCao.docx")).tables[-1]
+        widths = [c.width.cm for c in table.columns]
+        self.assertGreaterEqual(widths[0], 2.0)
+        self.assertGreaterEqual(widths[1], 2.9)  # "StockMovements" 11.5pt
+        self.assertIn("/\u200b", table.rows[1].cells[2].text)
+
+    def test_unfittable_url_leaves_room_for_a_text_column(self):
+        url = "`learn.microsoft.com/en-us/sql/relational-databases/security/authentication-access/database-level-roles`"
+        title = "Microsoft Learn, Database Level Roles, tài liệu về các vai trò cơ sở dữ liệu"
+        self.md(f"| Số | Tài liệu | Địa chỉ |\n|---|---|---|\n| [1] | {title} | {url} |\n")
+        widths = [c.width.cm for c in self.build().tables[-1].columns]
+        self.assertGreaterEqual(widths[1], 5.0)
+        self.assertGreaterEqual(widths[2], 5.0)
+
+    def test_shorter_url_in_the_same_column_stays_whole(self):
+        long = "`learn.microsoft.com/en-us/sql/relational-databases/security/authentication-access/database-level-roles`"
+        short = "`csrc.nist.gov/glossary/term/discretionary_access_control`"  # khoảng 10.9 cm
+        self.md(f"| Số | Tài liệu | Địa chỉ |\n|---|---|---|\n| [1] | Computer Security | {short} |\n"
+                f"| [2] | Microsoft Learn | {long} |\n")
+        code, log = self.run_build()
+        self.assertEqual(code, 0, log)
+        self.assertEqual(log.count("Cảnh báo:"), 1, log)
+        self.assertIn("1-1.md:4: cột 3", log)
+
+    def test_hyphen_in_table_word_does_not_break_the_line(self):
+        self.md("| Nguồn | Ghi chú |\n|---|---|\n| NIST SP 800-162, `a-b` | x |\n\nNgoài bảng 800-162 giữ nguyên.\n")
+        doc = self.build()
+        cell = doc.tables[-1].rows[1].cells[0]
+        self.assertEqual(cell.text, "NIST SP 800-162, a-b")  # chữ đọc ra không đổi
+        self.assertEqual(len(cell._tc.findall(f".//{qn('w:noBreakHyphen')}")), 2)
+        self.assertFalse([t.text for t in cell._tc.iter(qn("w:t")) if "-" in (t.text or "")])
+        self.assertEqual(len(doc.element.body.findall(f".//{qn('w:noBreakHyphen')}")), 2)
+
+    def test_paragraph_with_long_code_is_left_aligned(self):
+        long = "SELECT Code, Name FROM dbo.Products WHERE Id = 1"
+        self.md(f"`Msg 229: denied`\n\nMsg 50000: lỗi\n\nlệnh `{long}` chạy\n\n- gạch `{long}`\n\n"
+                "câu thường `ngắn` Msg giữa câu\n")
+        align = {p.text: p.alignment for p in self.build().paragraphs}
+        for text in ("Msg 229: denied", "Msg 50000: lỗi", f"lệnh {long} chạy", f"gạch {long}"):
+            self.assertEqual(align[text], WD_ALIGN_PARAGRAPH.LEFT, text)
+        self.assertIsNone(align["câu thường ngắn Msg giữa câu"])
 
 
 if __name__ == "__main__":

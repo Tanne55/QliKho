@@ -12,7 +12,8 @@ Cú pháp Markdown được hiểu (mọi cú pháp khác bị báo lỗi kèm t
     | a | b |             bảng, dòng thứ hai là |---|---|; đoạn **Nhãn:** ngay trên là tên bảng
     ![chú thích](img/ten.png)     đứng riêng một dòng; chú thích không dùng ** hay `
     {{sql:tv1/vw_product_list}}   chèn nguyên văn database/sql/tv1/vw_product_list.sql
-    ```sql ... ```        câu lệnh gọi đối tượng, in nguyên văn, không đánh số mã nguồn
+    ```sql ... ```        câu lệnh gọi đối tượng, in nguyên văn, không đánh số mã nguồn (đến 15 dòng
+                          thì không cắt trang)
                           (mã tạo đối tượng phải dùng {{sql:...}}, không chép vào đây)
 """
 import argparse
@@ -27,7 +28,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.image.exceptions import UnrecognizedImageError
 from docx.shared import Cm
 
-from docx_kit import INLINE, TEXT_WIDTH_CM, Kit, add_field, cell_text, set_run_font
+from docx_kit import (CELL_PADDING_CM, INLINE, TEXT_WIDTH_CM, Kit, add_field, cell_text, set_run_font,
+                      keep_hyphens, word_width_cm)
 
 ROOT = Path(__file__).resolve().parents[3]
 COURSE = "Hệ quản trị CSDL"
@@ -47,6 +49,9 @@ SQL_HELP = ("viết {{sql:tv1/tên}} đứng riêng một dòng: không có đu�
             "dùng dấu /")
 IMAGE = re.compile(r"!\[([^\]]*)\]\((img/[^()\\:\s]+)\)")
 SQL = re.compile(r"\{\{sql:([\w-]+/[\w-]+)\}\}")
+LABEL = re.compile(r"\*\*[^*]+\*\*[.:]?")  # đoạn chỉ gồm nhãn in đậm
+CREATE_OBJECT = re.compile(
+    r"\bCREATE\s+OR\s+ALTER\s+(?:VIEW|PROCEDURE|PROC|FUNCTION|TRIGGER)\s+([\w.\[\]\"]+)", re.IGNORECASE)
 SEPARATOR = re.compile(r"\|(\s*:?-+:?\s*\|)+")
 # chỉ tên thẻ thật, thuộc tính phải có =giá_trị: "a<b và c>d" là chữ thường
 HTML_TAG = (r"(?i)</?(a|b|i|u|s|p|br|hr|em|strong|span|div|img|font|center|code|pre|sub|sup|small|mark|kbd|"
@@ -103,25 +108,28 @@ def cells_of(line):
     return [c.strip() for c in cells]
 
 
-def parse_fence(lines, start):
+def parse_fence(lines, start, objects):
     """Đọc khối mở ở lines[start]. Trả về (dòng kế tiếp, mã, số dòng lỗi, lỗi)."""
     end = next((j for j in range(start + 1, len(lines)) if lines[j].rstrip() == "```"), None)
     if end is None:
         return len(lines), None, start + 1, "khối ``` chưa được đóng bằng một dòng ```"
     code = "\n".join(lines[start + 1:end])
     error_line, reason = start + 1, None
-    create = re.search(r"\bCREATE\s+OR\s+ALTER\b", code, re.IGNORECASE)
+    # chỉ chặn khi đúng là một đối tượng của dự án; cú pháp tổng quát với tên giả thì được
+    create = next((m for m in CREATE_OBJECT.finditer(code)
+                   if re.sub(r'[\[\]"]', "", m[1]).split(".")[-1].lower() in objects), None)
     if lines[start].rstrip() != "```sql":
         reason = "khối mã phải mở bằng đúng ```sql"
     elif not code.strip():
         reason = "khối ```sql đang trống"
     elif create:
         error_line += code[:create.start()].count("\n") + 1
-        reason = "mã tạo đối tượng phải lấy từ database/sql: viết {{sql:tvN/tên}} thay vì chép vào ```sql"
+        found = objects[re.sub(r'[\[\]"]', "", create[1]).split(".")[-1].lower()]
+        reason = f"mã tạo đối tượng phải lấy từ database/sql: viết {{{{sql:{found}}}}} thay vì chép vào ```sql"
     return end + 1, code, error_line, reason
 
 
-def parse(text, name):
+def parse(text, name, objects):
     """Trả về (các khối, các lỗi). Mỗi khối là (loại, số dòng, dữ liệu...)."""
     lines = text.split("\n")
     blocks, errors = [], []
@@ -143,7 +151,7 @@ def parse(text, name):
         if not line:
             continue
         if line.startswith("```"):
-            i, code, error_line, reason = parse_fence(lines, i - 1)
+            i, code, error_line, reason = parse_fence(lines, i - 1, objects)
             if reason:
                 fail(error_line, reason)
             else:
@@ -176,6 +184,9 @@ def parse(text, name):
             if len(rows) < 2 or not SEPARATOR.fullmatch(rows[1][1]):
                 fail(number, "bảng cần dòng tiêu đề rồi dòng |---|---|")
                 continue
+            for row_number, _ in rows[1:]:  # dòng đầu đã được kiểm ở trên
+                if "\t" in lines[row_number - 1]:
+                    fail(row_number, "dòng chứa ký tự tab; dùng dấu cách")
             table = []
             width = len(cells_of(rows[0][1]))
             for row_number, row in [rows[0], *rows[2:]]:
@@ -275,11 +286,60 @@ def cover(kit, group, title):
 
 
 def column_widths(rows):
-    weights = [min(max(max(len(row[i]) for row in rows), 6), 40) for i in range(len(rows[0]))]
-    return [TEXT_WIDTH_CM * w / sum(weights) for w in weights]
+    """Chia 16 cm theo độ dài nội dung, nhưng cột nào cũng đủ chỗ cho từ dài nhất của nó (nếu được)."""
+    columns = range(len(rows[0]))
+    weights = [min(max(max(len(row[i]) for row in rows), 6), 40) for i in columns]
+
+    def needed(soft):
+        return [max(word_width_cm(row[i], bold=r == 0, soft=soft) for r, row in enumerate(rows)) + CELL_PADDING_CM
+                for i in columns]
+
+    need, soft = needed(soft=False), needed(soft=True)
+    # không đủ chỗ: lần lượt cho từ dài nhất phải xuống dòng, từ ngắn ở cột khác vẫn nguyên
+    for i in sorted(columns, key=lambda i: need[i], reverse=True):
+        if sum(need) <= TEXT_WIDTH_CM:
+            break
+        # cột này vẫn phải đủ chỗ cho mọi từ còn có thể vừa khi các cột khác ở mức tối thiểu
+        room = TEXT_WIDTH_CM - sum(need) + need[i]
+        whole = (word_width_cm(row[i], bold=r == 0) + CELL_PADDING_CM for r, row in enumerate(rows))
+        need[i] = max([soft[i], *(w for w in whole if w <= room)])
+    if sum(need) > TEXT_WIDTH_CM:  # quá nhiều cột: bóp các cột rộng nhất xuống bằng nhau
+        lo, hi = 0.0, TEXT_WIDTH_CM
+        for _ in range(50):
+            cap = (lo + hi) / 2
+            lo, hi = (cap, hi) if sum(min(n, cap) for n in need) <= TEXT_WIDTH_CM else (lo, cap)
+        return [min(n, lo) for n in need]
+    fixed = set()
+    while True:  # cột thiếu chỗ được đúng mức tối thiểu, phần còn lại chia cho các cột khác
+        rest = TEXT_WIDTH_CM - sum(need[i] for i in fixed)
+        total = sum(weights[i] for i in columns if i not in fixed)
+        widths = [need[i] if i in fixed else rest * weights[i] / total for i in columns]
+        short = {i for i in columns if widths[i] < need[i]}
+        if not short:
+            return widths
+        fixed |= short
 
 
-def render(kit, blocks, root, name, missing):
+def fit_table(rows, number, name, warnings):
+    """Độ rộng cột; ô có từ rộng hơn cột thì cho ngắt sau '_', '.', '/', kèm cảnh báo.
+    Trả về (các dòng, độ rộng, các ô (dòng, cột) có từ vừa cột)."""
+    widths = column_widths(rows)
+    rows = [list(row) for row in rows]
+    fitting = []
+    for r, row in enumerate(rows):
+        line = number if r == 0 else number + 1 + r
+        for i, cell in enumerate(row):
+            if word_width_cm(cell, bold=r == 0) + CELL_PADDING_CM <= widths[i] + 0.001:
+                fitting.append((r, i))
+                continue
+            row[i] = re.sub(r"([_./])(?=\w)", "\\1\u200b", cell)  # U+200B: chỗ được phép xuống dòng
+            fits = word_width_cm(cell, bold=r == 0, soft=True) + CELL_PADDING_CM <= widths[i] + 0.001
+            how = "cho xuống dòng ở - _ . /" if fits else "Word sẽ cắt giữa từ"
+            warnings.append(f"{name}:{line}: cột {i + 1} không đủ rộng cho “{cell}”: {how}")
+    return rows, widths, fitting
+
+
+def render(kit, blocks, root, name, missing, warnings):
     for index, block in enumerate(blocks):
         kind, number = block[0], block[1]
         try:
@@ -288,14 +348,17 @@ def render(kit, blocks, root, name, missing):
             elif kind == "p":
                 # đoạn mở đầu bằng nhãn in đậm ngay trước bảng là tên bảng: không để rớt lại trang trước
                 title = block[2].startswith("**") and index + 1 < len(blocks) and blocks[index + 1][0] == "table"
-                kit.para(block[2], keep_next=title)
+                # đoạn chỉ có nhãn (Mục đích, Mã lệnh...) đi cùng khối ngay sau nó
+                kit.para(block[2], keep_next=title or bool(LABEL.fullmatch(block[2])))
             elif kind == "ul":
                 kit.bullets([block[2]])
             elif kind == "fence":
                 kit.code(block[2])
             elif kind == "table":
-                header, *rows = block[2]
-                kit.table(header, rows, column_widths(block[2]))
+                (header, *rows), widths, fitting = fit_table(block[2], number, name, warnings)
+                table = kit.table(header, rows, widths)
+                for r, i in fitting:
+                    keep_hyphens(table.rows[r].cells[i])
             elif kind == "img":
                 caption, rel = block[2], block[3]
                 if (Path(kit.img_dir).parent / rel).is_file():
@@ -319,7 +382,7 @@ def render(kit, blocks, root, name, missing):
 
 
 def build(root, out_dir, de_cuong=False, nop=False):
-    """Ghép báo cáo (hoặc đề cương), trả về (đường dẫn docx, các mục còn thiếu)."""
+    """Ghép báo cáo (hoặc đề cương), trả về (đường dẫn docx, các mục còn thiếu, các cảnh báo)."""
     src = root / "docs" / "report" / "hqtcsdl"
     group, missing = read_group(src / "thong-tin-nhom.json")
 
@@ -331,12 +394,13 @@ def build(root, out_dir, de_cuong=False, nop=False):
     if not found:
         raise BuildError(f"Không có file nội dung trong {src}")
 
-    parsed, errors = [], []
+    objects = {p.stem.lower(): f"{p.parent.name}/{p.stem}" for p in (root / "database" / "sql").rglob("*.sql")}
+    parsed, errors, warnings = [], [], []
     for name in sorted(found.union(expected), key=lambda n: n.split("/")):
         if name not in found:
             parsed.append((name, None))  # file bị xóa hoặc đổi tên
             continue
-        blocks, file_errors = parse(read_text(src / name, name), name)
+        blocks, file_errors = parse(read_text(src / name, name), name, objects)
         parsed.append((name, blocks))
         errors += file_errors
     if errors:
@@ -368,7 +432,7 @@ def build(root, out_dir, de_cuong=False, nop=False):
             missing.append(name)
             kit.missing(name)
         else:
-            render(kit, blocks, root, name, missing)
+            render(kit, blocks, root, name, missing, warnings)
 
     missing = list(dict.fromkeys(missing))
     if nop and missing:
@@ -381,7 +445,7 @@ def build(root, out_dir, de_cuong=False, nop=False):
         kit.doc.save(str(out))
     except PermissionError:
         raise BuildError(f"Không ghi được {out}: hãy đóng file này trong Word rồi chạy lại")
-    return out, missing
+    return out, missing, warnings
 
 
 def main(argv=None, root=ROOT):
@@ -394,12 +458,14 @@ def main(argv=None, root=ROOT):
     parser.add_argument("thu_muc_ra", type=Path)
     args = parser.parse_args(argv)
     try:
-        out, missing = build(root, args.thu_muc_ra, args.de_cuong, args.nop)
+        out, missing, warnings = build(root, args.thu_muc_ra, args.de_cuong, args.nop)
     except BuildError as e:
         print(e, file=sys.stderr)
         return 1
     for item in missing:
         print(f"Còn thiếu: {item}")
+    for item in warnings:
+        print(f"Cảnh báo: {item}")
     print(f"Đã ghép: {out}")
     return 0
 

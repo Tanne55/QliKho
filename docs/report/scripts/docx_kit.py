@@ -1,6 +1,7 @@
 """Hàm định dạng Word dùng chung, chép từ build_report.py, gói trong lớp Kit."""
 import os
 import re
+import unicodedata
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
@@ -16,6 +17,13 @@ TEXT_WIDTH_CM = 16
 MAX_FIGURE_HEIGHT_CM = 21
 INLINE = r"(\*\*[^*]+\*\*|`[^`]+`)"  # cú pháp trong dòng mà add_rich hiểu
 SEQ_ID = {"Mã nguồn": "MaNguon"}  # tên nhãn SEQ của Word không được chứa dấu cách
+SHORT_CODE_LINES = 15  # khung mã không đánh số, tối đa chừng này dòng, thì không cắt trang
+CELL_PADDING_CM = 0.5  # lề trái phải của ô (0.38) và một chút dự phòng
+# bề rộng ký tự Times New Roman theo em; chữ có dấu tính như chữ gốc, chữ không có trong bảng là 0.5
+TIMES_EM = {**dict.fromkeys("ijlt", .278), **dict.fromkeys("fr-()", .333), **dict.fromkeys("acez", .444),
+            **dict.fromkeys("ABCDEGHKNOQRUVXY", .72), **dict.fromkeys("FPS", .556), **dict.fromkeys("LTZ", .611),
+            **dict.fromkeys(" .,", .25), **dict.fromkeys(":;/", .278), "s": .389, "m": .778, "w": .722,
+            "I": .333, "J": .389, "M": .889, "W": .944}
 
 
 def set_run_font(run, name=FONT, size=None, bold=None, italic=None, color=None):
@@ -89,6 +97,57 @@ def add_rich(p, text, bold=False, italic=False, size=None):
         else:
             r = p.add_run(part)
             set_run_font(r, size=size, bold=bold, italic=italic)
+
+
+def word_width_cm(text, size=11.5, bold=False, soft=False):
+    """Ước lượng bề rộng từ (không chứa dấu cách) dài nhất trong chuỗi Markdown;
+    soft=True thì tính từng đoạn giữa các chỗ được phép ngắt: sau '-', '_', '.', '/'."""
+    breaks = "-_./" if soft else ""
+    widest = width = 0
+    for part in re.split(INLINE, text):
+        code, strong = part.startswith("`"), part.startswith("**")
+        if code:
+            part = part[1:-1]
+        elif strong:
+            part = part[2:-2]
+        for ch in part:
+            if ch.isspace():
+                width = 0
+                continue
+            if code:
+                em = .55 * (size - 2)
+            else:
+                base = "d" if ch in "đĐ" else unicodedata.normalize("NFD", ch)[0]
+                em = TIMES_EM.get(base, .5) * size * (1.07 if bold or strong else 1)
+            width += em * 2.54 / 72
+            widest = max(widest, width)
+            if ch in breaks:
+                width = 0
+    return widest
+
+
+def align_left_if_stretched(p, text):
+    """Căn đều làm giãn chữ ở đoạn có thông báo lỗi hoặc đoạn mã dài: căn trái."""
+    if re.match(r"[`*]*Msg ", text) or any(len(code) > 40 for code in re.findall(r"`([^`]+)`", text)):
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+
+
+def keep_hyphens(cell):
+    """Đổi '-' thành gạch nối không ngắt của Word, để từ như 800-162 không bị tách hai dòng."""
+    for t in list(cell._tc.iter(qn("w:t"))):
+        first, *rest = (t.text or "").split("-")
+        if not rest:
+            continue
+        t.text = first
+        t.set(qn("xml:space"), "preserve")
+        last = t
+        for piece in rest:
+            hyphen, text = OxmlElement("w:noBreakHyphen"), OxmlElement("w:t")
+            text.text = piece
+            text.set(qn("xml:space"), "preserve")
+            last.addnext(hyphen)
+            hyphen.addnext(text)
+            last = text
 
 
 def shade(cell, fill):
@@ -170,6 +229,7 @@ class Kit:
         p = self.doc.add_paragraph(style=style)
         if text:
             add_rich(p, text, bold=bold, italic=italic, size=size)
+            align_left_if_stretched(p, text)
         if align is not None:
             p.alignment = align
         if after is not None:
@@ -182,6 +242,7 @@ class Kit:
         for it in items:
             p = self.doc.add_paragraph(style="List Bullet" if level == 1 else "List Bullet 2")
             add_rich(p, it)
+            align_left_if_stretched(p, it)
 
     def h1(self, text):
         return self.doc.add_heading(text, level=1)
@@ -266,6 +327,8 @@ class Kit:
         cell.width = Cm(TEXT_WIDTH_CM)
         shade(cell, "F4F6F8")
         lines = src.split("\n")
+        if not cap_text and len(lines) <= SHORT_CODE_LINES:
+            t.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
         for i, line in enumerate(lines):
             p = cell.paragraphs[0] if i == 0 else cell.add_paragraph()
             p.paragraph_format.space_after = Pt(0)
