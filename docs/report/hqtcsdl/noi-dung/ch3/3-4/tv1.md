@@ -60,7 +60,7 @@ Cùng câu `SELECT` chỉ còn trả về `SP0043`:
 
 **Giải thích**
 
-Trigger này phải là `INSTEAD OF`. Ba bảng `StockMovements`, `ImportReceiptDetails`, `ExportReceiptDetails` có khóa ngoại đến `Products` và không cho xóa dòng cha. Trigger `AFTER` chỉ chạy khi câu lệnh đã qua kiểm tra khóa ngoại, nên với sản phẩm đã phát sinh, nó không bao giờ có cơ hội chạy. Khi thử đổi trigger này sang `AFTER DELETE` rồi xóa `SP0043`, kết quả là lỗi 547 của khóa ngoại (trích phần đầu thông báo):
+Trigger này phải là `INSTEAD OF`. Ba bảng `StockMovements`, `ImportReceiptDetails`, `ExportReceiptDetails` có khóa ngoại đến `Products` và không cho xóa dòng cha. `StockAdjustments` cũng có khóa ngoại, nhưng mỗi lần kiểm kê đều ghi thẻ kho nên kiểm tra `StockMovements` là đủ. Trigger `AFTER` chỉ chạy khi câu lệnh đã qua kiểm tra khóa ngoại, nên với sản phẩm đã phát sinh, nó không bao giờ có cơ hội chạy. Khi thử đổi trigger này sang `AFTER DELETE` rồi xóa `SP0043`, kết quả là lỗi 547 của khóa ngoại (trích phần đầu thông báo):
 
 `Msg 547: The DELETE statement conflicted with the REFERENCE constraint "importreceiptdetails_fk_product_foreign".`
 

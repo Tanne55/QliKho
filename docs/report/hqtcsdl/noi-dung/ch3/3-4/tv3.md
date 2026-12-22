@@ -75,7 +75,7 @@ ROLLBACK;
 
 **Giải thích**
 
-Phép kiểm tra trên `deleted` và lý do phải xét mọi dòng đã nêu ở mục 3.4.2. Phần này giải thích hai phép kiểm tra trên `inserted`, tức là trạng thái mới, và cách tạo thông báo lỗi.
+Lý do dùng `AFTER`, phép kiểm tra trên `deleted` và lý do phải xét mọi dòng đã nêu ở mục 3.4.2. Phần này giải thích hai phép kiểm tra trên `inserted`, tức là trạng thái mới, và cách tạo thông báo lỗi.
 
 Phép kiểm tra trạng thái lấy ra đúng giá trị sai để đưa vào thông báo. Giá trị này do người viết lệnh gõ vào nên có thể chứa ký tự bất kỳ, trong khi `THROW` coi `%` là ký tự đặc biệt. Vì vậy trước khi báo lỗi, trigger dùng `REPLACE` để đổi mỗi dấu `%` thành `%%`. Khi thử `THROW` với chuỗi kết thúc bằng `giao 50%` mà không nhân đôi dấu `%`, thông báo nhận được là chuỗi rỗng: lệnh vẫn bị chặn nhưng người dùng không biết vì sao. Nhân đôi dấu `%` thì thông báo hiện đầy đủ như kết quả ở trên. `tx_export_approve` cũng làm như vậy vì tên sản phẩm có thể chứa dấu `%`.
 

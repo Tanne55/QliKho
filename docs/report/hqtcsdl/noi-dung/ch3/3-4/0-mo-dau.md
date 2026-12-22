@@ -16,6 +16,8 @@ BEGIN
 END;
 ```
 
+Một trigger có thể ghi nhiều sự kiện, cách nhau bằng dấu phẩy, ví dụ `AFTER INSERT, UPDATE`. Năm trigger trong bài đều chỉ có một sự kiện.
+
 Có hai kiểu trigger:
 
 | Kiểu | Thời điểm chạy | Trong bài |
@@ -25,7 +27,7 @@ Có hai kiểu trigger:
 
 Trong trigger có hai bảng ảo. `deleted` chứa các dòng trước khi thay đổi, `inserted` chứa các dòng sau khi thay đổi. Lệnh `UPDATE` có cả hai bảng, lệnh `DELETE` chỉ có dữ liệu trong `deleted`.
 
-Trigger chạy một lần cho mỗi câu lệnh, không phải mỗi dòng một lần. Một lệnh `UPDATE` sửa 5 dòng thì `inserted` có 5 dòng. Vì vậy cả năm trigger đều xử lý theo tập dòng (`EXISTS`, `INSERT ... SELECT`), không đọc một dòng vào biến rồi kiểm tra.
+Trigger chạy một lần cho mỗi câu lệnh, không phải mỗi dòng một lần. Một lệnh `UPDATE` sửa 5 dòng thì `inserted` có 5 dòng. Vì vậy cả năm trigger đều xét mọi dòng bị tác động. Hai trigger của phiếu có đọc một dòng vào biến, nhưng điều kiện vi phạm nằm trong `WHERE` nên dòng đọc được luôn là dòng vi phạm; biến chỉ dùng để ghi thông báo.
 
 Khi trigger báo lỗi bằng `THROW`, SQL Server hủy cả câu lệnh đã làm trigger chạy, kể cả những dòng hợp lệ. Trong trigger, `XACT_ABORT` mặc định là `ON`, nên giao tác đang mở cũng bị hủy theo.
 
