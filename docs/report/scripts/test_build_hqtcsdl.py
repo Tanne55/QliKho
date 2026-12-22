@@ -329,6 +329,28 @@ class OtherTests(BuildCase):
         self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 1"], ["Hai"])
 
 
+class PictureWidthTests(BuildCase):
+    def setUp(self):
+        super().setUp()
+        (self.src / "img").mkdir()
+        (self.src / "img" / "a.png").write_bytes(PNG)
+
+    def test_optional_width(self):
+        self.md("![A](img/a.png){5cm}\n\n![B](img/a.png){12.25cm}\n\n![C](img/a.png){15.5cm}\n\n![D](img/a.png)\n")
+        widths = [round(shape.width / 360000, 2) for shape in self.build("--nop").inline_shapes]
+        self.assertEqual(widths, [5, 12.25, 15.5, 15.5])
+
+    def test_anything_else_after_the_picture_is_an_error(self):
+        for tail in ("{4.9cm}", "{15.6cm}", "{16cm}", "{12}", "{12 cm}", " {12cm}", "{12,5cm}", "{-12cm}",
+                     "{12cm} chữ", "{12cm}{12cm}", "{12mm}", "{cm}", "{.5cm}", " chữ", "."):
+            with self.subTest(tail=tail):
+                self.md(f"# Một\n\n![A](img/a.png){tail}\n")
+                code, log = self.run_build()
+                self.assertEqual(code, 1, log)
+                self.assertIn("1-1.md:3:", log)
+                self.assertIn("{12cm}", log)
+
+
 class LayoutTests(BuildCase):
     @staticmethod
     def cant_split(table):

@@ -11,6 +11,7 @@ Cú pháp Markdown được hiểu (mọi cú pháp khác bị báo lỗi kèm t
     - gạch đầu dòng       một cấp, mỗi ý một dòng ('-5' đầu dòng là số âm)
     | a | b |             bảng, dòng thứ hai là |---|---|; đoạn **Nhãn:** ngay trên là tên bảng
     ![chú thích](img/ten.png)     đứng riêng một dòng; chú thích không dùng ** hay `
+    ![chú thích](img/ten.png){12cm}   chọn độ rộng hình, 5 đến 15.5 (cm); không ghi thì 15.5
     {{sql:tv1/vw_product_list}}   chèn nguyên văn database/sql/tv1/vw_product_list.sql
     ```sql ... ```        câu lệnh gọi đối tượng, in nguyên văn, không đánh số mã nguồn (đến 15 dòng
                           thì không cắt trang)
@@ -44,10 +45,10 @@ CONTENT_FILES = tuple(
     + [f"noi-dung/ch3/3-{m}/{n}.md" for m in range(1, 7) for n in ("0-mo-dau", "tv1", "tv2", "tv3", "tv4", "tv5")])
 
 IMAGE_HELP = ("viết ![chú thích](img/ten.png) đứng riêng một dòng; tên file không có dấu cách, ( ) \\ :, "
-              "chú thích không có ]")
+              "chú thích không có ]; sau ) chỉ được thêm độ rộng như {12cm} (số từ 5 đến 15.5, dấu chấm)")
 SQL_HELP = ("viết {{sql:tv1/tên}} đứng riêng một dòng: không có đuôi .sql, không có database/sql/, "
             "dùng dấu /")
-IMAGE = re.compile(r"!\[([^\]]*)\]\((img/[^()\\:\s]+)\)")
+IMAGE = re.compile(r"!\[([^\]]*)\]\((img/[^()\\:\s]+)\)(?:\{(\d+(?:\.\d+)?)cm\})?")
 SQL = re.compile(r"\{\{sql:([\w-]+/[\w-]+)\}\}")
 LABEL = re.compile(r"\*\*[^*]+\*\*[.:]?")  # đoạn chỉ gồm nhãn in đậm
 CREATE_OBJECT = re.compile(
@@ -200,14 +201,14 @@ def parse(text, name, objects):
             if len(cells_of(rows[1][1])) != width:
                 fail(rows[1][0], f"dòng kẻ phải có đúng {width} ô")
             blocks.append(("table", number, table))
-        elif m := IMAGE.fullmatch(line):
+        elif (m := IMAGE.fullmatch(line)) and 5 <= float(m[3] or 15.5) <= 15.5:
             if ".." in m[2].split("/"):
                 fail(number, "đường dẫn hình phải nằm trong img/")
             if re.search(r"`|\*\*", m[1]):
                 fail(number, "chú thích hình không dùng ** hay `")
             else:
                 check(number, m[1])
-            blocks.append(("img", number, m[1], m[2]))
+            blocks.append(("img", number, m[1], m[2], float(m[3] or 15.5)))
         elif m := SQL.fullmatch(line):
             blocks.append(("sql", number, m[1]))
         elif line.startswith("!["):
@@ -362,7 +363,7 @@ def render(kit, blocks, root, name, missing, warnings):
             elif kind == "img":
                 caption, rel = block[2], block[3]
                 if (Path(kit.img_dir).parent / rel).is_file():
-                    kit.figure(rel.removeprefix("img/"), caption)
+                    kit.figure(rel.removeprefix("img/"), caption, block[4])
                 else:
                     missing.append(rel)
                     kit.missing(rel)
