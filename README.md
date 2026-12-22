@@ -13,7 +13,8 @@ Laravel 9 + SQL Server 2022. Viết lại từ projectQLKho nhưng **không dùn
    ```
    sqlcmd -S localhost -E -C -Q "CREATE DATABASE QLKho2 COLLATE Vietnamese_100_CI_AS; CREATE DATABASE QLKho2_test COLLATE Vietnamese_100_CI_AS"
    ```
-2. Tạo bảng + dữ liệu mẫu (6 tháng phiếu nhập/xuất):
+2. Tạo bảng, đối tượng CSDL, database role + dữ liệu mẫu (6 tháng phiếu nhập/xuất). Tài khoản Windows chạy lệnh cần
+   quyền tạo đối tượng, role, user và `EXECUTE AS` (vd. `db_owner`):
    ```
    php artisan migrate:fresh --seed
    ```
@@ -30,8 +31,8 @@ Laravel 9 + SQL Server 2022. Viết lại từ projectQLKho nhưng **không dùn
 
 | Email | Vai trò | Quyền |
 |---|---|---|
-| admin@qlkho.test | Quản trị viên | Toàn quyền + quản lý người dùng |
-| manager@qlkho.test | Quản lý kho | Thêm/sửa/xóa danh mục, NCC, KH, sản phẩm; sửa/xóa mọi phiếu nháp; duyệt/hủy phiếu; báo cáo |
+| admin@qlkho.test | Quản trị viên | Toàn quyền + quản lý người dùng, xem nhật ký tài khoản |
+| manager@qlkho.test | Quản lý kho | Thêm/sửa/xóa danh mục, NCC, KH, sản phẩm; gộp danh mục; kiểm kê; sửa/xóa mọi phiếu nháp; duyệt/hủy phiếu; báo cáo |
 | staff@qlkho.test | Nhân viên kho | Xem dữ liệu, tồn kho; tạo phiếu; sửa/xóa phiếu nháp của mình |
 
 Đăng ký mới (`/register`) mặc định là Nhân viên kho. Không đủ quyền → trang `errors/403`.
@@ -39,6 +40,8 @@ Laravel 9 + SQL Server 2022. Viết lại từ projectQLKho nhưng **không dùn
 ## Tài liệu
 
 - [docs/MODULES.md](docs/MODULES.md): mô tả 5 module (luồng xử lý, file liên quan, ma trận quyền, danh sách route).
+- [docs/DATABASE_OBJECTS.md](docs/DATABASE_OBJECTS.md): view / function / procedure / trigger / transaction theo thành viên,
+  phân quyền ở SQL Server, kịch bản demo SSMS.
 - [docs/report/BaoCao_QLKho2.docx](docs/report/BaoCao_QLKho2.docx) / [.pdf](docs/report/BaoCao_QLKho2.pdf): báo cáo bài tập lớn.
 - Sinh lại báo cáo (cần server đang chạy ở cổng 8002, Python có `python-docx`, `matplotlib`, Microsoft Word để cập nhật mục lục và xuất PDF):
   ```
@@ -58,8 +61,11 @@ routes/web.php                       Route::resource + middleware 'auth' và 'ro
                                      (nhóm admin/manager khai báo trước để /x/create không bị /x/{id} bắt)
 app/Http/Middleware/CheckRole.php    'role:admin,manager' → abort(403)
 app/Http/Controllers/*               Auth, Dashboard, Category, Supplier, Customer, Product, Stock,
-                                     ImportReceipt, ExportReceipt, Report, User
-app/Services/StockService.php        lưu phiếu, duyệt / hủy, cập nhật Products.Quantity + ghi thẻ kho trong transaction
+                                     ImportReceipt, ExportReceipt, Report, User, AuditLog
+app/Services/StockService.php        lưu / xóa / duyệt / hủy phiếu bằng cách gọi procedure
+app/Database/                        SqlObjectLoader (nạp database/sql), Procedure (gọi procedure), DbSecurity (phân quyền)
+app/Http/Middleware/UseDatabaseRole  EXECUTE AS USER theo vai trò cho mỗi request
+database/sql/tv1..tv5, shared/       mỗi file một view / function / procedure / trigger
 app/Exceptions/BusinessException.php lỗi nghiệp vụ → Handler quay lại trang trước với session('error')
 resources/views/layouts/master       navbar theo role + thông báo success / error / lỗi validate
 resources/views/<module>/            index, create, edit, show (giống students/* của QLSV)
@@ -76,9 +82,22 @@ lang/vi/validation.php               thông báo validate tiếng Việt
 | Roles | admin / manager / staff |
 | users | bảng mặc định Laravel + FK_Role, Phone, IsActive |
 | Categories, Suppliers, Customers | danh mục |
-| Products | sản phẩm, `Quantity` = tồn hiện tại (chỉ thay đổi khi duyệt phiếu) |
+| Products | sản phẩm, `Quantity` = tồn hiện tại (chỉ thay đổi khi duyệt phiếu hoặc kiểm kê) |
 | ImportReceipts / ImportReceiptDetails | phiếu nhập |
 | ExportReceipts / ExportReceiptDetails | phiếu xuất |
-| StockMovements | thẻ kho: mỗi lần nhập/xuất 1 dòng, BalanceAfter = tồn sau giao dịch |
+| StockMovements | thẻ kho: mỗi lần nhập/xuất/kiểm kê 1 dòng, BalanceAfter = tồn sau giao dịch |
+| StockAdjustments | phiếu kiểm kê: tồn cũ, tồn mới, lý do |
+| AuditLogs | nhật ký thay đổi tài khoản |
 
 Phiếu: `draft` (nháp) → `approved` (đã duyệt, đã tác động tồn) hoặc `cancelled` (đã hủy). Chỉ phiếu nháp được sửa/xóa.
+
+### Đối tượng CSDL và phân quyền
+
+Tồn kho, thẻ kho và trạng thái phiếu do procedure / trigger của SQL Server xử lý; mỗi request chạy dưới database user
+theo vai trò nên SQL Server tự chặn thao tác trái quyền. Chi tiết: [docs/DATABASE_OBJECTS.md](docs/DATABASE_OBJECTS.md).
+
+| Lệnh / biến | Tác dụng |
+|---|---|
+| `php artisan db:objects` | Nạp lại `database/sql/**.sql` và cấp lại quyền (sau khi sửa file `.sql`) |
+| `php artisan db:export-objects storage/app/doi-tuong.sql` | Gộp mọi đối tượng và lệnh phân quyền thành một file chạy được trong SSMS |
+| `DB_ROLE_SWITCH` (`.env`) | Mặc định `true`; `false` = không `EXECUTE AS`, truy vấn chạy bằng tài khoản kết nối |
