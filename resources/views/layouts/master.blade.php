@@ -38,6 +38,7 @@
                     @endif
                     @if ($user->hasRole('admin'))
                     <li class="nav-item"><a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">Người dùng</a></li>
+                    <li class="nav-item"><a class="nav-link {{ request()->routeIs('audit-logs.*') ? 'active' : '' }}" href="{{ route('audit-logs.index') }}">Nhật ký</a></li>
                     @endif
                 </ul>
                 <div class="dropdown">

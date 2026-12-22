@@ -42,7 +42,7 @@
                 <td>{{ $row->name }}</td>
                 <td>{{ $row->email }}</td>
                 <td>{{ $row->Phone }}</td>
-                <td>{{ $row->role?->Name }}</td>
+                <td>{{ $row->RoleName }}</td>
                 <td>@if ($row->IsActive) <span class="badge bg-success">Hoạt động</span> @else <span class="badge bg-danger">Đã khóa</span> @endif</td>
                 <td class="text-nowrap">
                     <form action="{{ route('users.destroy', $row->id) }}" method="post">

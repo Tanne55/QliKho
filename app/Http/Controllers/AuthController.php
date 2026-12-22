@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Role;
-use App\Models\User;
+use App\Database\Procedure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -52,16 +51,14 @@ class AuthController extends Controller
             'password' => 'required|string|min:6|confirmed',
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'Phone' => $validated['Phone'] ?? null,
-            'password' => Hash::make($validated['password']),
-            'FK_Role' => Role::where('Code', Role::STAFF)->value('Id'),
-            'IsActive' => true,
-        ]);
+        $userId = Procedure::call('sp_user_register', [
+            $validated['name'],
+            $validated['email'],
+            $validated['Phone'] ?? null,
+            Hash::make($validated['password']),
+        ], ['user_id' => 'bigint'])['user_id'];
 
-        Auth::login($user);
+        Auth::loginUsingId($userId);
         $request->session()->regenerate();
         return redirect()->route('dashboard')->with('success', 'Đăng ký thành công');
     }

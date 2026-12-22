@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Database\Procedure;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\Views\UserAccount;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -17,7 +19,7 @@ class UserController extends Controller
      */
     public function index(Request $request)
     {
-        $query = User::with('role')->orderByDesc('id');
+        $query = UserAccount::orderByDesc('id');
 
         if ($search = $request->input('search')) {
             $query->where(fn ($q) => $q->where('name', 'like', "%$search%")->orWhere('email', 'like', "%$search%"));
@@ -60,7 +62,7 @@ class UserController extends Controller
         $validated['password'] = Hash::make($validated['password']);
         $validated['IsActive'] = $request->boolean('IsActive');
 
-        User::create($validated);
+        $this->save(null, $validated, $request);
         return redirect()->route('users.index')->with('success', 'Thêm người dùng thành công');
     }
 
@@ -105,17 +107,11 @@ class UserController extends Controller
         ]);
         $validated['IsActive'] = $request->boolean('IsActive');
 
-        if ((int) $user->id === (int) $request->user()->id && (!$validated['IsActive'] || $validated['FK_Role'] != $user->FK_Role)) {
-            return back()->withInput()->with('error', 'Không thể tự khóa hoặc đổi quyền của chính mình');
-        }
-
-        if (empty($validated['password'])) {
-            unset($validated['password']);
-        } else {
+        if (!empty($validated['password'])) {
             $validated['password'] = Hash::make($validated['password']);
         }
 
-        $user->update($validated);
+        $this->save($user->id, $validated, $request);
         return redirect()->route('users.index')->with('success', 'Cập nhật người dùng thành công');
     }
 
@@ -127,11 +123,27 @@ class UserController extends Controller
      */
     public function destroy(Request $request, User $user)
     {
-        if ((int) $user->id === (int) $request->user()->id) {
-            return redirect()->route('users.index')->with('error', 'Không thể xóa chính mình');
-        }
+        $action = Procedure::call('tx_user_remove', [$user->id, $request->user()->id], ['action' => 'nvarchar(10)'])['action'];
 
-        $user->delete();
-        return redirect()->route('users.index')->with('success', 'Xóa người dùng thành công');
+        return redirect()->route('users.index')->with('success', $action === 'locked'
+            ? 'Tài khoản có phiếu kho nên đã được khóa thay vì xóa'
+            : 'Xóa người dùng thành công');
+    }
+
+    /**
+     * Thêm ($id = null) hoặc sửa người dùng; quy tắc nghiệp vụ nằm trong sp_user_save.
+     */
+    private function save(?int $id, array $data, Request $request) : void
+    {
+        Procedure::call('sp_user_save', [
+            $id,
+            $data['name'],
+            $data['email'],
+            $data['Phone'] ?? null,
+            $data['password'] ?? null,
+            $data['FK_Role'],
+            $data['IsActive'],
+            $request->user()->id,
+        ], ['user_id' => 'bigint']);
     }
 }

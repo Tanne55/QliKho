@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerController;
@@ -39,6 +40,7 @@ Route::middleware('auth')->group(function () {
     // Chỉ Admin
     Route::middleware('role:admin')->group(function () {
         Route::resource('users', UserController::class);
+        Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
     });
 
     // Admin + Quản lý kho
