@@ -12,7 +12,7 @@ Trước mỗi thao tác, middleware `UseDatabaseRole` chuyển sang database us
 
 ![Lỗi từ sp_user_save khi tự đổi quyền](img/web_nguoi_dung_loi.png)
 
-**Bước 3. Xem nhật ký.** Trang Nhật ký (`AuditLogController@index`) đọc bảng `AuditLogs`, mới nhất ở trên. Dòng `role_changed` và các dòng `locked`, `unlocked` do `trg_users_audit` ghi; dòng `deleted` do `tx_user_remove` ghi. Tài khoản 9 có ba dòng vì sau lần khóa đầu, nhóm mở khóa rồi khóa lại để chụp ảnh.
+**Bước 3. Xem nhật ký.** Trang Nhật ký (`AuditLogController@index`) đọc bảng `AuditLogs`, mới nhất ở trên. Dòng `role_changed` và các dòng `locked`, `unlocked` do `trg_users_audit` ghi; dòng `deleted` do `tx_user_remove` ghi. Tài khoản 9 có ba dòng vì sau lần khóa đầu, tài khoản được mở khóa rồi khóa lại để chụp ảnh.
 
 ![Nhật ký thay đổi tài khoản](img/web_nguoi_dung_nhat_ky.png)
 

@@ -9,7 +9,7 @@ Các đối tượng được dùng theo bốn cách:
 - **Function:** gọi từ Controller qua cùng lớp trên, hoặc được view, procedure dùng bên trong.
 - **Trigger:** không nơi nào gọi; tự chạy khi có lệnh ghi vào bảng.
 
-Thông báo lỗi của SQL Server đến người dùng theo cùng một đường. Procedure hoặc trigger báo lỗi bằng `THROW 50000`. Lớp `Procedure` nhận ra mã 50000, bỏ phần tiền tố của driver rồi chuyển thành `BusinessException`. Lớp `Handler` đưa người dùng về trang trước và hiện nguyên văn thông báo trong khung màu đỏ. Lỗi 23000 (vi phạm khóa ngoại hoặc trùng khóa) thì hiện một câu chung là dữ liệu đang được sử dụng ở nơi khác.
+Thông báo lỗi của SQL Server đến người dùng như sau. Procedure hoặc trigger báo lỗi bằng `THROW 50000`. Lớp `Procedure` nhận ra mã 50000, bỏ phần tiền tố của driver rồi chuyển thành `BusinessException`. Lệnh không đi qua lớp `Procedure` (xóa sản phẩm) thì `Handler` tự tách thông báo. Lớp `Handler` đưa người dùng về trang trước và hiện nguyên văn thông báo trong khung màu đỏ. Lỗi 23000 (vi phạm khóa ngoại hoặc trùng khóa) thì hiện một câu chung là dữ liệu đang được sử dụng ở nơi khác.
 
 Bảng dưới đây liệt kê nơi dùng của từng đối tượng. Dòng nào ghi “qua” nghĩa là web không gọi trực tiếp mà đi qua đối tượng khác.
 
