@@ -225,7 +225,7 @@ Hàm phụ: `dateRange()` (`to` mặc định là hôm nay, `from` mặc định
 | [app/Http/Controllers/ReportController.php](../app/Http/Controllers/ReportController.php) | 4 báo cáo + `csv()`. |
 | [app/Models/StockMovement.php](../app/Models/StockMovement.php) | Thẻ kho; hằng `IMPORT`, `EXPORT`, `ADJUST`. |
 | [resources/views/dashboard.blade.php](../resources/views/dashboard.blade.php), [stocks/](../resources/views/stocks/), [reports/](../resources/views/reports/) | Giao diện. |
-| [docs/report/](report/) | Báo cáo đồ án. `BaoCao_QLKho2.docx` / `.pdf` là bản cũ, viết cho phiên bản chạy MySQL. |
+| [docs/report/](report/) | Báo cáo đồ án. `BaoCao_QLKho2.docx` / `.pdf` là bản cũ, viết cho phiên bản chạy MySQL, không nằm trong gói nộp. |
 
 ---
 

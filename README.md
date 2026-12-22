@@ -78,8 +78,8 @@ Script tạo `<Mã nhóm>_<Mã lớp>_CodeUngDung.zip` và `_DoiTuongCSDL.sql` t
 - [docs/MODULES.md](docs/MODULES.md): mô tả 5 module (luồng xử lý, file liên quan, ma trận quyền, danh sách route).
 - [docs/DATABASE_OBJECTS.md](docs/DATABASE_OBJECTS.md): view / function / procedure / trigger / transaction theo thành viên,
   phân quyền ở SQL Server, kịch bản demo SSMS.
-- [docs/report/BaoCao_QLKho2.docx](docs/report/BaoCao_QLKho2.docx) / [.pdf](docs/report/BaoCao_QLKho2.pdf): báo cáo **cũ**, viết cho
-  phiên bản chạy MySQL trước đây; không mô tả các đối tượng SQL Server và phân quyền hiện tại.
+- Báo cáo **cũ** (`BaoCao_QLKho2.docx` / `.pdf`, viết cho phiên bản chạy MySQL trước đây, không mô tả các đối tượng
+  SQL Server và phân quyền hiện tại) không nằm trong gói nộp.
 
 ## Cấu trúc
 
