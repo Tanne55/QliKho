@@ -22,44 +22,44 @@ Tạo hoặc sửa một phiếu xuất nháp cùng các dòng chi tiết và t�
 
 **Kết quả chạy**
 
-Phiếu nháp `PX00257` (khóa 257) do nhân viên mã 10 lập, đang có một dòng:
+Phiếu nháp `PX00298` (khóa 298) do nhân viên mã 7 lập, đang có một dòng:
 
 ```sql
-SELECT r.Code, r.Status, r.FK_CreatedBy, r.TotalAmount, d.FK_Product, d.Quantity, d.Amount
+SELECT r.Status, r.FK_CreatedBy, r.TotalAmount, d.FK_Product, d.Quantity, d.Amount
 FROM dbo.ExportReceipts r
 JOIN dbo.ExportReceiptDetails d ON d.FK_ExportReceipt = r.Id
-WHERE r.Id = 257;
+WHERE r.Id = 298;
 ```
 
-| TotalAmount | FK_Product | Quantity | Amount |
-|---|---|---|---|
-| 60960000.00 | 4 | 2 | 60960000.00 |
+| Status | FK_CreatedBy | TotalAmount | FK_Product | Quantity | Amount |
+|---|---|---|---|---|---|
+| draft | 7 | 33240000.00 | 2 | 1 | 33240000.00 |
 
-Chính người lập sửa số lượng từ 2 thành 5:
+Chính người lập sửa số lượng từ 1 thành 5:
 
 ```sql
 DECLARE @receipt_id BIGINT;
 EXEC dbo.sp_export_save
-    @id = 257, @customer_id = 23, @receipt_date = '2026-12-22',
-    @note = N'Khách lấy thêm', @user_id = 10,
-    @details = N'[{"FK_Product":4,"Quantity":5,"Price":30480000}]',
+    @id = 298, @customer_id = 28, @receipt_date = '2026-12-22',
+    @note = N'Khách lấy thêm', @user_id = 7,
+    @details = N'[{"FK_Product":2,"Quantity":5,"Price":33240000}]',
     @receipt_id = @receipt_id OUTPUT;
 SELECT @receipt_id AS receipt_id;
 ```
 
 Đọc lại bằng câu truy vấn trên:
 
-| TotalAmount | FK_Product | Quantity | Amount |
-|---|---|---|---|
-| 152400000.00 | 4 | 5 | 152400000.00 |
+| Status | FK_CreatedBy | TotalAmount | FK_Product | Quantity | Amount |
+|---|---|---|---|---|---|
+| draft | 7 | 166200000.00 | 2 | 5 | 166200000.00 |
 
-Một nhân viên khác (mã 7) sửa phiếu này thì bị từ chối:
+Một nhân viên khác (mã 8) sửa phiếu này thì bị từ chối:
 
 ```sql
 DECLARE @receipt_id BIGINT;
 EXEC dbo.sp_export_save
-    @id = 257, @customer_id = 23, @receipt_date = '2026-12-22', @note = NULL, @user_id = 7,
-    @details = N'[{"FK_Product":4,"Quantity":1,"Price":30480000}]',
+    @id = 298, @customer_id = 28, @receipt_date = '2026-12-22', @note = NULL, @user_id = 8,
+    @details = N'[{"FK_Product":2,"Quantity":1,"Price":33240000}]',
     @receipt_id = @receipt_id OUTPUT;
 ```
 
@@ -71,6 +71,6 @@ Procedure này có cùng khung với `sp_import_save` (mục 3.2.2: giao tác, �
 
 Thứ nhất, đọc phiếu với `WITH (UPDLOCK, ROWLOCK)`. Dòng đầu phiếu bị khóa đến khi `COMMIT`, nên người khác không thể duyệt phiếu đúng lúc các dòng chi tiết đang được thay. Nếu chỉ đọc bình thường, phiếu có thể được duyệt xen vào giữa lúc kiểm tra trạng thái và lúc ghi: kết quả kiểm tra đã cũ, chỉ còn trigger `trg_export_receipts_update` chặn lại ở lệnh `UPDATE`. Giữ khóa từ lúc đọc làm người duyệt phải chờ, nên điều đã kiểm tra vẫn đúng đến khi lưu xong.
 
-Thứ hai, kiểm tra trạng thái nháp rồi kiểm tra chủ phiếu: ai không phải quản trị viên hay quản lý thì chỉ sửa được phiếu mình lập. Điều kiện có thêm `@user_id IS NULL` vì `NULL <> @creator` không cho kết quả đúng, người không xác định sẽ lọt qua.
+Thứ hai, kiểm tra trạng thái nháp rồi kiểm tra chủ phiếu: ai không phải quản trị viên hay quản lý thì chỉ sửa được phiếu mình lập. Điều kiện có thêm `@user_id IS NULL` vì `NULL <> @creator` không cho kết quả đúng, người không xác định sẽ lọt qua. Nhánh này không xét người lập còn hoạt động hay không (mục 3.3.5).
 
 Thứ ba, `DELETE` toàn bộ dòng cũ rồi chèn lại theo danh sách mới. Cách này xử lý cả thêm dòng, bớt dòng và đổi số lượng bằng cùng một đoạn lệnh, và vẫn an toàn vì nằm trong giao tác: nếu danh sách mới sai thì các dòng cũ được khôi phục.

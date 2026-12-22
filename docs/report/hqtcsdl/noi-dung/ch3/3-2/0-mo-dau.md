@@ -15,9 +15,13 @@ BEGIN
     -- kiểm tra dữ liệu, THROW nếu sai
     -- các lệnh đọc, ghi dữ liệu
 END;
+GO
 
+DECLARE @bien kieu_du_lieu;
 EXEC ten_schema.ten_procedure @tham_so_1 = 1, @ket_qua = @bien OUTPUT;
 ```
+
+Dòng `GO` kết thúc phần định nghĩa. Thân procedure kéo dài đến hết batch, nên nếu thiếu `GO`, lệnh `EXEC` trở thành một phần của procedure: lệnh tạo vẫn chạy được, nhưng khi gọi, procedure tự gọi lại chính nó cho đến khi SQL Server báo lỗi vượt quá 32 cấp lồng nhau.
 
 Nhóm dùng procedure cho các thao tác gồm nhiều bước hoặc phải kiểm tra quy tắc trước khi ghi. Quy tắc nằm trong cơ sở dữ liệu nên đúng với mọi nơi gọi, và role chỉ cần quyền `EXECUTE` trên procedure mà không cần quyền ghi trực tiếp vào bảng. Lỗi nghiệp vụ được báo bằng `THROW 50000` kèm thông báo tiếng Việt, ứng dụng hiển thị lại nguyên thông báo đó.
 

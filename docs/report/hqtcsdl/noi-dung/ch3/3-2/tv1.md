@@ -2,7 +2,7 @@
 
 **Mục đích**
 
-Thêm mới hoặc sửa một sản phẩm, kiểm tra mã trùng, giá âm, danh mục không tồn tại và sản phẩm không tồn tại trước khi ghi. Ứng dụng gọi từ `ProductController@store` và `ProductController@update`.
+Thêm mới hoặc sửa một sản phẩm. Trước khi ghi, procedure kiểm tra mã trùng, giá âm và danh mục không tồn tại; trường hợp sửa một sản phẩm không tồn tại được phát hiện ngay sau lệnh `UPDATE` bằng `@@ROWCOUNT = 0`. Ứng dụng gọi từ `ProductController@store` và `ProductController@update`.
 
 **Tham số**
 
@@ -50,7 +50,7 @@ SELECT @product_id AS product_id;
 Procedure trả về `product_id` bằng 44. Đọc lại dòng vừa thêm:
 
 ```sql
-SELECT Id, Code, Name, Quantity, MinStock, ImportPrice, SalePrice
+SELECT Code, Name, Quantity, ImportPrice, SalePrice
 FROM dbo.Products WHERE Code = N'SP0044';
 ```
 
