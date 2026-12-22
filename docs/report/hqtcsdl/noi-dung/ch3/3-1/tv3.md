@@ -25,18 +25,18 @@ Hiển thị phiếu xuất dưới dạng người đọc được: tên khách
 Truy vấn theo đúng thứ tự của trang danh sách, ngày mới nhất đứng trước:
 
 ```sql
-SELECT TOP (5) Code AS SoPhieuXuat, Status, CustomerName, CreatorName, ApproverName, ItemCount, TotalAmount
+SELECT TOP (5) Code AS SoPhieuXuat, Status, CustomerName, ItemCount, TotalAmount
 FROM dbo.vw_export_receipts
 ORDER BY ReceiptDate DESC, Id DESC;
 ```
 
 | SoPhieuXuat | Status | CustomerName | ItemCount | TotalAmount |
 |---|---|---|---|---|
-| PX00258 | draft | Mang Khuyên | 1 | 22890000.00 |
-| PX00257 | draft | Chú. Đậu Hưng Thành | 1 | 60960000.00 |
-| PX00256 | approved | Đậu Dân Ngạn | 3 | 20470000.00 |
-| PX00255 | approved | Bà. Hy Thoại | 1 | 1680000.00 |
-| PX00254 | approved | Phan Hiển | 3 | 15990000.00 |
+| PX00299 | draft | Bác. Bành Quốc | 1 | 880000.00 |
+| PX00298 | draft | Hứa Sương | 1 | 33240000.00 |
+| PX00297 | approved | Thân Trà | 4 | 513410000.00 |
+| PX00296 | approved | Bế Lập Hội | 3 | 315320000.00 |
+| PX00295 | approved | Bành Vọng | 1 | 16700000.00 |
 
 View cũng dùng được cho thống kê:
 
@@ -46,12 +46,12 @@ SELECT Status, COUNT(*) AS n, SUM(ItemCount) AS items FROM dbo.vw_export_receipt
 
 | Status | n | items |
 |---|---|---|
-| approved | 256 | 635 |
+| approved | 297 | 761 |
 | draft | 2 | 2 |
 
 **Giải thích**
 
-Đoạn quan trọng nhất là cách tính `ItemCount`: một truy vấn con tương quan, đếm các dòng trong `ExportReceiptDetails` có `FK_ExportReceipt` bằng `Id` của phiếu đang xét. Nhờ vậy mỗi phiếu luôn đúng một dòng trong view.
+Đáng chú ý nhất là cách tính `ItemCount`: một truy vấn con tương quan, đếm các dòng trong `ExportReceiptDetails` có `FK_ExportReceipt` bằng `Id` của phiếu đang xét. Nhờ vậy mỗi phiếu luôn đúng một dòng trong view.
 
 Cách khác là nối thẳng bảng chi tiết vào rồi `GROUP BY`. Khi đó mọi cột còn lại của view đều phải liệt kê trong `GROUP BY`, và nếu dùng inner join thì phiếu chưa có dòng nào sẽ bị mất. Nếu nối bảng chi tiết mà quên gom nhóm, một phiếu ba mặt hàng sẽ hiện thành ba dòng và tổng tiền bị cộng ba lần khi tính tổng trên view.
 

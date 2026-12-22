@@ -15,7 +15,7 @@ JOIN bang_2 ON dieu_kien_noi
 WHERE dieu_kien;
 ```
 
-Nhóm dùng view khi nhiều màn hình cần cùng một phép nối bảng hoặc cùng một cột tính toán, và khi muốn cấp quyền đọc trên một tập cột đã chọn thay vì trên cả bảng. View trong bài không nhận tham số; việc tìm kiếm, lọc, sắp xếp và phân trang do câu truy vấn gọi view thực hiện.
+Nhóm dùng view khi nhiều màn hình cần cùng một phép nối bảng hoặc cùng một cột tính toán, và khi muốn cấp quyền đọc trên một tập cột đã chọn thay vì trên cả bảng. View không nhận tham số; việc tìm kiếm, lọc, sắp xếp và phân trang do câu truy vấn gọi view thực hiện.
 
 | View | Người làm | Mục đích |
 |---|---|---|

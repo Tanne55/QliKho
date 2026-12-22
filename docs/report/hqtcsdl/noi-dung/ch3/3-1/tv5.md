@@ -30,10 +30,10 @@ ORDER BY id;
 |---|---|---|---|---|---|
 | 1 | Quản trị viên | admin | 1 | 0 | 0 |
 | 2 | Trần Quản Lý | manager | 1 | 0 | 0 |
-| 3 | Nguyễn Nhân Viên | staff | 1 | 6 | 51 |
-| 4 | Ninh Lưu Vũ | manager | 1 | 0 | 0 |
-| 5 | Thập Đan | manager | 1 | 0 | 0 |
-| 6 | Ca Nhiên | staff | 1 | 7 | 52 |
+| 3 | Nguyễn Nhân Viên | staff | 1 | 6 | 49 |
+| 4 | Bà. Lã Hồ Trang | manager | 1 | 0 | 0 |
+| 5 | Bác. Lương Cường Kiệt | manager | 1 | 0 | 0 |
+| 6 | Cụ. Khổng Lộc | staff | 1 | 7 | 47 |
 
 Hỏi cột mật khẩu qua view thì SQL Server báo không có cột này:
 
@@ -55,8 +55,8 @@ REVERT;
 
 **Giải thích**
 
-Đoạn quan trọng nhất là danh sách cột được viết rõ từng tên. Nếu viết `u.*`, cột `password` (chuỗi băm) sẽ đi theo view ra mọi nơi đọc nó, kể cả những cột được thêm vào bảng `users` sau này.
+Đoạn quan trọng nhất là danh sách cột được viết rõ từng tên. Nếu viết `u.*`, cột `password` (chuỗi băm) và `remember_token` sẽ đi theo view ra mọi nơi đọc nó. Cột thêm vào bảng `users` sau này cũng sẽ lọt vào view khi view được tạo lại hoặc làm mới bằng `sp_refreshview`.
 
 Cần nói đúng phạm vi: view chỉ giữ cho danh sách tài khoản không có mật khẩu, không thay thế phân quyền trên bảng `users`. Bảng này vẫn phải cho đọc để đăng nhập được (xem Chương 2).
 
-Hai cột đếm phiếu dùng truy vấn con. Nếu `LEFT JOIN` cùng lúc bảng phiếu nhập và phiếu xuất rồi `COUNT`, mỗi phiếu nhập sẽ ghép với mọi phiếu xuất của người đó (tài khoản số 3 thành 6 × 51 dòng) và cả hai số đếm đều sai. Vai trò được nối bằng `LEFT JOIN` vì `users.FK_Role` cho phép `NULL`; tài khoản chưa có vai trò vẫn phải hiện ra để quản trị viên gán lại.
+Hai cột đếm phiếu dùng truy vấn con. Nếu `LEFT JOIN` cùng lúc bảng phiếu nhập và phiếu xuất rồi `COUNT`, mỗi phiếu nhập sẽ ghép với mọi phiếu xuất của người đó (tài khoản số 3 thành 6 × 49 dòng) và cả hai số đếm đều sai. Vai trò được nối bằng `LEFT JOIN` vì `users.FK_Role` cho phép `NULL`; tài khoản chưa có vai trò vẫn phải hiện ra để quản trị viên gán lại.
