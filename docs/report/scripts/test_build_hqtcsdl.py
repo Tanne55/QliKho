@@ -1,0 +1,190 @@
+import contextlib
+import io
+import json
+import re
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from docx import Document
+
+import build_hqtcsdl
+
+REAL_ROOT = Path(__file__).resolve().parents[3]
+# PNG 1x1 hợp lệ
+PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+    "0000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082")
+
+
+class BuildCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.src = self.root / "docs" / "report" / "hqtcsdl"
+        self.out = self.root / "out"
+        self.info(ma_nhom="N01", ma_lop="K66A")
+
+    def write(self, rel, text, encoding="utf-8"):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding=encoding)
+        return path
+
+    def md(self, text, rel="ch1/1-1.md"):
+        return self.write(f"docs/report/hqtcsdl/noi-dung/{rel}", text)
+
+    def info(self, **kw):
+        data = {"ma_nhom": "", "ma_lop": "",
+                "thanh_vien": [{"ma_sv": f"SV{i}", "ho_ten": f"Người {i}", "phan_viec": "Việc"}
+                               for i in range(1, 6)]}
+        data.update(kw)
+        self.write("docs/report/hqtcsdl/thong-tin-nhom.json", json.dumps(data, ensure_ascii=False))
+
+    def run_build(self, *flags):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = build_hqtcsdl.main([*flags, str(self.out)], root=self.root)
+        return code, out.getvalue() + err.getvalue()
+
+    def build(self, *flags, name="N01_K66A_BaoCao.docx"):
+        code, log = self.run_build(*flags)
+        self.assertEqual(code, 0, log)
+        return Document(str(self.out / name))
+
+    @staticmethod
+    def code_blocks(doc):
+        """Nội dung các khung mã (bỏ số dòng)."""
+        return ["\n".join(p.runs[-1].text for p in t.rows[0].cells[0].paragraphs)
+                for t in doc.tables if len(t.columns) == 1]
+
+    @staticmethod
+    def all_text(doc):
+        parts = [p.text for p in doc.paragraphs]
+        parts += [c.text for t in doc.tables for r in t.rows for c in r.cells]
+        return "\n".join(parts)
+
+
+class BriefTests(BuildCase):
+    def test_sql_include_is_verbatim(self):
+        sql = "CREATE TRIGGER t ON p AS\n    THROW 50001, N'Tồn kho không được âm', 1;"
+        path = self.write("database/sql/tv1/trg_x.sql", sql + "\n")
+        self.md("{{sql:tv1/trg_x}}\n")
+        self.assertEqual(self.code_blocks(self.build()), [sql])
+
+        path.write_text("SELECT N'Đã đổi' AS x;\n", encoding="utf-8")
+        self.assertEqual(self.code_blocks(self.build()), ["SELECT N'Đã đổi' AS x;"])
+
+    def test_headings_follow_spec(self):
+        shutil.copytree(REAL_ROOT / "docs/report/hqtcsdl/noi-dung", self.src / "noi-dung")
+        doc = self.build()
+        heads = [(p.style.name, p.text) for p in doc.paragraphs if p.style.name.startswith("Heading")]
+        chapters = [t for s, t in heads if s == "Heading 1"]
+        self.assertEqual(chapters, [
+            "CHƯƠNG 1. TÓM TẮT PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG",
+            "CHƯƠNG 2. THIẾT KẾ PHÂN QUYỀN ỨNG DỤNG",
+            "CHƯƠNG 3. THIẾT KẾ CÁC ĐỐI TƯỢNG DỮ LIỆU ỨNG DỤNG"])
+        section = re.compile(r"^(1\.1|1\.2|1\.2\.1\.\d|2\.\d|3\.\d)\. ")
+        found = [m.group(1) for _, t in heads if (m := section.match(t))]
+        self.assertEqual(found, ["1.1", "1.2", "1.2.1.1", "1.2.1.2", "1.2.1.3", "1.2.1.4",
+                                 "2.1", "2.2", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6"])
+        self.assertNotRegex("\n".join(t for _, t in heads), "procudure|Ứngng")
+
+    def test_nop_fails_on_missing(self):
+        self.info(ma_nhom="", ma_lop="K66A")
+        self.md("![Hình A](img/a.png)\n\n{{sql:tv1/khong_co}}\n")
+        code, log = self.run_build("--nop")
+        self.assertEqual(code, 1)
+        for missing in ("img/a.png", "ma_nhom", "database/sql/tv1/khong_co.sql"):
+            self.assertIn(missing, log)
+        self.assertEqual(list(self.out.glob("*.docx")), [])
+
+    def test_output_name(self):
+        self.md("# Một\n")
+        self.build()
+        self.assertEqual([p.name for p in self.out.glob("*.docx")], ["N01_K66A_BaoCao.docx"])
+
+
+class OtherTests(BuildCase):
+    def test_de_cuong_name_and_content(self):
+        self.md("# Không thuộc đề cương\n")
+        self.write("docs/report/hqtcsdl/de-cuong.md", "# Đề cương\n")
+        doc = self.build("--de-cuong", name="N01_K66A_DeCuong.docx")
+        self.assertIn("Đề cương", self.all_text(doc))
+        self.assertNotIn("Không thuộc đề cương", self.all_text(doc))
+
+    def test_draft_name_when_codes_empty(self):
+        self.info(ma_nhom="", ma_lop="")
+        self.md("# Một\n")
+        self.build(name="BANNHAP_BaoCao.docx")
+
+    def test_nop_lists_missing_member_fields(self):
+        self.info(ma_nhom="N01", ma_lop="K66A",
+                  thanh_vien=[{"ma_sv": "", "ho_ten": "", "phan_viec": "x"}])
+        self.md("# Một\n")
+        code, log = self.run_build("--nop")
+        self.assertEqual(code, 1)
+        for missing in ("5 thành viên", "thanh_vien[1].ma_sv", "thanh_vien[1].ho_ten"):
+            self.assertIn(missing, log)
+
+    def test_nop_succeeds_when_complete(self):
+        self.md("![Hình A](img/a.png)\n")
+        (self.src / "img").mkdir()
+        (self.src / "img" / "a.png").write_bytes(PNG)
+        doc = self.build("--nop")
+        self.assertEqual(len(doc.inline_shapes), 1)
+
+    def test_draft_frames_for_missing_files(self):
+        self.write("database/sql/tv1/rong.sql", "\n")
+        self.md("![A](img/a.png)\n\n{{sql:tv1/khong_co}}\n\n{{sql:tv1/rong}}\n")
+        text = self.all_text(self.build())
+        for name in ("img/a.png", "database/sql/tv1/khong_co.sql", "database/sql/tv1/rong.sql"):
+            self.assertIn(f"[CHƯA CÓ: {name}]", text)
+
+    def test_sql_with_bom_and_utf16(self):
+        self.write("database/sql/tv1/a.sql", "SELECT N'ấ';\n", encoding="utf-8-sig")
+        self.write("database/sql/tv1/b.sql", "SELECT N'ơ';\n", encoding="utf-16")
+        self.md("{{sql:tv1/a}}\n{{sql:tv1/b}}\n")
+        self.assertEqual(self.code_blocks(self.build()), ["SELECT N'ấ';", "SELECT N'ơ';"])
+
+    def test_markdown_formatting(self):
+        self.md("\ufeff## Mục\r\n\r\nDòng một **đậm** và `SELECT *`\r\ndòng hai.\r\n\r\n"
+                "- gạch `a_b`\r\n\r\n| Cột | Kiểu |\r\n|---|:--:|\r\n| id | `INT` |\r\n")
+        doc = self.build()
+        p = next(p for p in doc.paragraphs if p.text.startswith("Dòng một"))
+        self.assertEqual(p.text, "Dòng một đậm và SELECT * dòng hai.")
+        self.assertTrue(next(r for r in p.runs if r.text == "đậm").bold)
+        self.assertEqual(next(r for r in p.runs if r.text == "SELECT *").font.name, "Consolas")
+        self.assertIn(("List Bullet", "gạch a_b"), [(p.style.name, p.text) for p in doc.paragraphs])
+        table = doc.tables[-1]
+        self.assertEqual([[c.text for c in r.cells] for r in table.rows], [["Cột", "Kiểu"], ["id", "INT"]])
+
+    def test_unknown_syntax_reports_file_and_line(self):
+        bad = ["#### Bốn", "#Liền", "1. số", "* sao", "  - lồng", "> trích", "```sql", "---",
+               "<br>", "[liên kết](http://x)", "chữ *nghiêng*", "hở **đậm", "hở `mã",
+               "~~gạch~~", "__đậm__", "xem ![a](img/a.png)", "{{sql: tv1/x}}", "{{sql:../x}}",
+               "![a](../a.png)", "## Tiêu đề `mã`", "| không có dòng kẻ |"]
+        for line in bad:
+            with self.subTest(line=line):
+                self.md(f"# Một\n\n{line}\n", rel="ch2/2-1.md")
+                code, log = self.run_build()
+                self.assertEqual(code, 1, log)
+                self.assertIn("2-1.md:3", log)
+
+    def test_table_with_wrong_column_count(self):
+        self.md("| a | b |\n|---|---|\n| 1 |\n")
+        code, log = self.run_build()
+        self.assertEqual(code, 1)
+        self.assertIn("1-1.md:3", log)
+
+    def test_empty_content_file_is_skipped(self):
+        self.md("")
+        self.md("# Hai\n", rel="ch1/1-2-1-1.md")
+        doc = self.build()
+        self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 1"], ["Hai"])
+
+
+if __name__ == "__main__":
+    unittest.main()

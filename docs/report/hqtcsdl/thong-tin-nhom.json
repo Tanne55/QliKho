@@ -1,0 +1,31 @@
+{
+    "ma_nhom": "",
+    "ma_lop": "",
+    "thanh_vien": [
+        {
+            "ma_sv": "",
+            "ho_ten": "",
+            "phan_viec": "Nhóm trưởng; Danh mục, Sản phẩm; báo cáo 1.1, 1.2.1.2; biên tập 3.1, 3.6"
+        },
+        {
+            "ma_sv": "",
+            "ho_ten": "",
+            "phan_viec": "Phiếu nhập; báo cáo 1.2.1.1; biên tập 3.2"
+        },
+        {
+            "ma_sv": "",
+            "ho_ten": "",
+            "phan_viec": "Phiếu xuất; công cụ ghép báo cáo; báo cáo 1.2.1.3; biên tập 3.5"
+        },
+        {
+            "ma_sv": "",
+            "ho_ten": "",
+            "phan_viec": "Tồn kho, Báo cáo; báo cáo 1.2.1.4; biên tập 3.3"
+        },
+        {
+            "ma_sv": "",
+            "ho_ten": "",
+            "phan_viec": "Người dùng, Phân quyền; báo cáo Chương 2; biên tập 3.4"
+        }
+    ]
+}
