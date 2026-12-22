@@ -127,8 +127,8 @@ def word_width_cm(text, size=11.5, bold=False, soft=False):
 
 
 def align_left_if_stretched(p, text):
-    """Căn đều làm giãn chữ ở đoạn có thông báo lỗi hoặc đoạn mã dài: căn trái."""
-    if re.match(r"[`*]*Msg ", text) or any(len(code) > 40 for code in re.findall(r"`([^`]+)`", text)):
+    """Căn đều làm giãn chữ ở đoạn có thông báo lỗi hoặc tên dài không ngắt được: căn trái."""
+    if re.match(r"[`*]*Msg ", text) or any(len(code) >= 20 for code in re.findall(r"`([^`]+)`", text)):
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT
 
 
@@ -213,14 +213,15 @@ class Kit:
             st.paragraph_format.space_after = Pt(3)
             st.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
 
-        for name, indent in (("TOC 1", 0), ("TOC 2", 0.5), ("TOC 3", 1), ("TOC 4", 1.5)):
+        # Word chỉ nhận style mục lục có sẵn tên viết thường "toc 1"
+        for name, indent in (("toc 1", 0), ("toc 2", 0.5), ("toc 3", 1), ("toc 4", 1.5)):
             try:
                 st = doc.styles[name]
             except KeyError:
-                st = doc.styles.add_style(name, 1)
-            style_font(st, size=13, bold=(name == "TOC 1"))
-            st.paragraph_format.space_after = Pt(2)
-            st.paragraph_format.line_spacing = 1.15
+                st = doc.styles.add_style(name, 1, builtin=True)
+            style_font(st, size=13, bold=(name == "toc 1"))
+            st.paragraph_format.space_after = Pt(1)
+            st.paragraph_format.line_spacing = 1.08
             st.paragraph_format.left_indent = Cm(indent)
             st.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
             st.paragraph_format.tab_stops.add_tab_stop(Cm(TEXT_WIDTH_CM), WD_TAB_ALIGNMENT.RIGHT, 1)

@@ -8,7 +8,7 @@ Tình huống: nhân viên kho đã lập phiếu xuất `PX00291` gồm 5 chi�
 
 **Bước 2. Duyệt khi thiếu hàng.** Khi mở phiếu, `ExportReceiptController@show` gọi `fn_export_shortage_count`. Hàm trả về 1, trang hiện khung vàng “1 dòng không đủ tồn, chưa thể duyệt”. Nút duyệt vẫn bấm được. Khi bấm, `ExportReceiptController@approve` gọi `StockService::approveExport`, hàm này gọi `tx_export_approve`. Giao tác bị hủy, khung đỏ cho biết sản phẩm thiếu, số còn và số cần. Phiếu vẫn là nháp.
 
-![Lỗi từ tx_export_approve khi SP0010 không đủ tồn](img/web_phieu_xuat_loi.png)
+![Lỗi từ tx_export_approve khi SP0010 không đủ tồn](img/web_phieu_xuat_loi.png){12.5cm}
 
 **Bước 3. Sửa rồi duyệt lại.** Quản lý bấm Sửa, giảm `SP0010` xuống 6 chiếc. `ExportReceiptController@update` gọi `sp_export_save` để lưu lại chi tiết và tính lại tổng tiền. Lần duyệt này thành công: `SP0010` còn 4 chiếc, `SP0011` còn 50 chiếc.
 

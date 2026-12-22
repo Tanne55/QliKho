@@ -243,6 +243,13 @@ class OtherTests(BuildCase):
             self.assertIsNone(row.cells[0].paragraphs[0].paragraph_format.keep_with_next)
             self.assertIsNotNone(header._tr.find(f"{qn('w:trPr')}/{qn('w:tblHeader')}"))
 
+    def test_lead_in_with_colon_stays_with_table_or_code(self):
+        self.md("Kết quả:\n\n| a |\n|---|\n| 1 |\n\nChạy lệnh:\n\n```sql\nSELECT 1;\n```\n\nCâu thường:\n\nĐoạn sau.\n")
+        keep = {p.text: p.paragraph_format.keep_with_next for p in self.build().paragraphs}
+        self.assertIs(keep["Kết quả:"], True)
+        self.assertIs(keep["Chạy lệnh:"], True)
+        self.assertIsNone(keep["Câu thường:"])
+
     def test_text_that_looks_like_syntax_is_accepted(self):
         self.md("-5 là số âm\n\n-1,5 cũng vậy\n\nnếu a<b và c>d thì `x`\n\n"
                 "| Biểu thức | Nghĩa |\n|---|---|\n| `a | b` | phép `|` |\n")
@@ -296,6 +303,9 @@ class OtherTests(BuildCase):
         self.md("#### Bốn\n")
         doc = self.build()
         self.assertIn(("Heading 4", "Bốn"), [(p.style.name, p.text) for p in doc.paragraphs])
+        # Word bỏ qua style tên "TOC 1" và dùng định dạng mặc định của nó
+        self.assertEqual(doc.styles["toc 4"].element.name_val, "toc 4")
+        self.assertIsNone(doc.styles["toc 4"].element.get(qn("w:customStyle")))
         self.assertIn('TOC \\o "1-4"', doc.element.body.xml.replace("&quot;", '"'))
 
     def test_header_says_draft_when_a_code_is_empty(self):
@@ -461,7 +471,7 @@ class LayoutTests(BuildCase):
         self.assertEqual(len(doc.element.body.findall(f".//{qn('w:noBreakHyphen')}")), 2)
 
     def test_paragraph_with_long_code_is_left_aligned(self):
-        long = "SELECT Code, Name FROM dbo.Products WHERE Id = 1"
+        long = "UserController@index"
         self.md(f"`Msg 229: denied`\n\nMsg 50000: lỗi\n\nlệnh `{long}` chạy\n\n- gạch `{long}`\n\n"
                 "câu thường `ngắn` Msg giữa câu\n")
         align = {p.text: p.alignment for p in self.build().paragraphs}

@@ -348,7 +348,10 @@ def render(kit, blocks, root, name, missing, warnings):
                 (kit.h1, kit.h2, kit.h3, kit.h4)[block[2] - 1](block[3])
             elif kind == "p":
                 # đoạn mở đầu bằng nhãn in đậm ngay trước bảng là tên bảng: không để rớt lại trang trước
-                title = block[2].startswith("**") and index + 1 < len(blocks) and blocks[index + 1][0] == "table"
+                after = blocks[index + 1][0] if index + 1 < len(blocks) else None
+                title = block[2].startswith("**") and after == "table"
+                # câu dẫn kết thúc bằng dấu hai chấm đi cùng bảng hoặc khối mã nó giới thiệu
+                title = title or (block[2].endswith(":") and after in ("table", "fence"))
                 # đoạn chỉ có nhãn (Mục đích, Mã lệnh...) đi cùng khối ngay sau nó
                 kit.para(block[2], keep_next=title or bool(LABEL.fullmatch(block[2])))
             elif kind == "ul":
