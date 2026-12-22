@@ -1,0 +1,349 @@
+# Tài liệu module – projectQLKho2
+
+Tài liệu mô tả 5 module của hệ thống Quản lý kho bản 2 (QLKho2): luồng xử lý, các file liên quan và vai trò từng file.
+Bản 2 viết lại projectQLKho theo cấu trúc **projectQLSV** (MVC truyền thống): không có API, controller trả về view hoặc redirect, một kho duy nhất.
+
+| # | Module | Tóm tắt |
+|---|--------|---------|
+| 1 | [UI/UX Frontend](#1-module-uiux-frontend) | Blade + Bootstrap, form HTML gửi thẳng tới controller, gần như không JS |
+| 2 | [Đăng nhập / Đăng ký / Đổi mật khẩu / Phân quyền](#2-module-đăng-nhập--đăng-ký--đổi-mật-khẩu--phân-quyền) | Session auth, 3 role, middleware `role:` |
+| 3 | [Thống kê – Báo cáo](#3-module-thống-kê--báo-cáo) | Tổng quan, tồn kho, 4 báo cáo, xuất CSV / In PDF |
+| 4 | [CRUD danh mục](#4-module-crud-danh-mục) | Sản phẩm, danh mục, nhà cung cấp, khách hàng, người dùng |
+| 5 | [Nghiệp vụ Nhập – Xuất](#5-luồng-nghiệp-vụ-chính-nhập--xuất) | Phiếu nháp → duyệt → cập nhật tồn + thẻ kho |
+
+---
+
+## 0. Tổng quan kiến trúc
+
+- **Backend:** Laravel 9 (PHP 8.0), mô hình MVC. Xác thực bằng **session** (`Auth::attempt`, cookie `laravel_session`), có CSRF token trong mọi form.
+- **Frontend:** Blade render đầy đủ dữ liệu ngay trên server, Bootstrap 5.3.8 qua CDN. Không dùng `fetch`, không có thư mục `public/js`.
+- **CSDL:** SQL Server 2022 `QLKho2` (test dùng `QLKho2_test`). Bảng đặt tên PascalCase, khóa chính `Id`, khóa ngoại `FK_xxx`, timestamp `CreatedAt/UpdatedAt` (riêng bảng `users` giữ mặc định Laravel + thêm `FK_Role`, `Phone`, `IsActive`).
+- **Một kho:** không có bảng `Warehouses`, `Stocks`, `Transfers`. Tồn hiện tại nằm ở cột `Products.Quantity`.
+- **Kết quả trả về:** thành công → `redirect()->route(...)->with('success', '...')`; lỗi nghiệp vụ → `back()->with('error', '...')`; lỗi validate → Laravel tự quay lại form kèm `$errors` và `old()`.
+
+### Luồng request chung
+
+```mermaid
+flowchart LR
+    A[Trình duyệt mở /products<br/>hoặc submit form] --> B[routes/web.php<br/>Route::resource]
+    B --> C{auth<br/>role:admin,manager}
+    C -- chưa đăng nhập --> L[redirect /login]
+    C -- sai quyền --> X[abort 403<br/>errors/403.blade.php]
+    C -- hợp lệ --> G[Controller<br/>validate]
+    G --> H[StockService<br/>nếu đụng tồn kho]
+    G --> I[Model Eloquent / DB]
+    H --> I
+    I --> V{GET hay POST?}
+    V -- GET --> R[return view<br/>Blade render bảng]
+    V -- POST/PUT/DELETE --> S[redirect + with success]
+    H -. BusinessException .-> E[Handler: back with error]
+```
+
+### File hạ tầng dùng chung
+
+| File | Vai trò |
+|------|---------|
+| [routes/web.php](../routes/web.php) | Toàn bộ route. Nhóm `guest` (login, register), nhóm `auth`, trong đó nhóm `role:admin` và `role:admin,manager` **khai báo trước** nhóm xem chung để `/products/create` không bị route `/products/{product}` (show) bắt mất. |
+| [routes/api.php](../routes/api.php) | Để trống (bản này không dùng API). |
+| [app/Exceptions/Handler.php](../app/Exceptions/Handler.php) | `BusinessException` → quay lại trang trước với `session('error')` và giữ dữ liệu đã nhập; lỗi khóa ngoại / unique SQL 23000 → "Không thể thực hiện vì dữ liệu đang được sử dụng ở nơi khác". |
+| [app/Exceptions/BusinessException.php](../app/Exceptions/BusinessException.php) | Exception cho lỗi nghiệp vụ (không đủ tồn, phiếu không còn nháp…). |
+| [app/Providers/AppServiceProvider.php](../app/Providers/AppServiceProvider.php) | `Paginator::useBootstrapFive()` để `{!! $x->links() !!}` ra phân trang Bootstrap. |
+| [lang/vi/validation.php](../lang/vi/validation.php) | Thông báo validate tiếng Việt và tên trường (`attributes`). |
+
+### Ma trận quyền (3 role)
+
+| Chức năng | admin | manager | staff |
+|-----------|:-----:|:-------:|:-----:|
+| Đăng nhập, đổi mật khẩu, xem tổng quan, xem tồn kho / thẻ kho | ✔ | ✔ | ✔ |
+| Xem danh mục (sản phẩm, danh mục, NCC, KH) | ✔ | ✔ | ✔ |
+| Thêm / sửa / xóa danh mục | ✔ | ✔ | ✘ |
+| Tạo phiếu nhập / xuất (nháp) | ✔ | ✔ | ✔ |
+| Sửa / xóa phiếu nháp | ✔ (mọi phiếu) | ✔ (mọi phiếu) | chỉ phiếu do mình tạo |
+| Duyệt / hủy phiếu | ✔ | ✔ | ✘ |
+| Báo cáo | ✔ | ✔ | ✘ |
+| Quản lý người dùng | ✔ | ✘ | ✘ |
+
+---
+
+## 1. Module UI/UX Frontend
+
+### Mục đích
+Cung cấp giao diện quản trị (navbar + nội dung) theo đúng mẫu projectQLSV: mỗi module có 4 view `index / create / edit / show`, dữ liệu được Blade render sẵn, thao tác bằng form HTML.
+
+### Luồng
+1. Người dùng mở một URL, ví dụ `/imports`. [routes/web.php](../routes/web.php) gọi `ImportReceiptController@index`.
+2. Controller lấy dữ liệu (lọc theo query string `?search=&status=&from=&to=`, `paginate(10)->withQueryString()`) rồi `return view('imports.index', [...])`.
+3. View kế thừa [layouts/master.blade.php](../resources/views/layouts/master.blade.php):
+   - navbar: các mục Báo cáo / Người dùng chỉ hiện khi `auth()->user()->hasRole(...)`;
+   - dropdown tên người dùng + vai trò, Đổi mật khẩu, nút Đăng xuất (form POST có `@csrf`);
+   - khối thông báo `session('success')`, `session('error')` và danh sách `$errors`.
+4. Bấm **Thêm / Sửa** → trang `create` / `edit` với form `method="post"` (sửa dùng `@method('PUT')`). Bấm **Xóa** → form `@method('DELETE')` ngay trong dòng của bảng.
+5. Controller xử lý xong `redirect()` về `index` hoặc `show` kèm thông báo; layout hiển thị thông báo ở đầu trang.
+
+### JavaScript còn lại
+
+| Vị trí | Mục đích |
+|--------|----------|
+| `onclick="return confirm('...')"` trên nút Xóa / Duyệt / Hủy | Hỏi xác nhận trước thao tác không hoàn tác. |
+| `onclick="window.print()"` trên trang phiếu và báo cáo | In / lưu PDF bằng trình duyệt; CSS `@media print` ẩn navbar, nút, phân trang. |
+| `bootstrap.bundle.min.js` (CDN) | Dropdown, thu gọn navbar trên mobile, đóng thông báo. |
+
+### File liên quan
+
+**Layout & partial dùng chung**
+
+| File | Vai trò |
+|------|---------|
+| [resources/views/layouts/master.blade.php](../resources/views/layouts/master.blade.php) | Layout chính: navbar theo vai trò, thông báo success / error / lỗi validate, CSS in. |
+| [resources/views/layouts/auth.blade.php](../resources/views/layouts/auth.blade.php) | Layout cho trang đăng nhập / đăng ký. |
+| [resources/views/partials/status.blade.php](../resources/views/partials/status.blade.php) | Badge trạng thái phiếu (Nháp / Đã duyệt / Đã hủy) từ `StockService::STATUS_LABELS`. |
+| [resources/views/stocks/movements.blade.php](../resources/views/stocks/movements.blade.php) | Bảng thẻ kho dùng chung cho trang thẻ kho và trang chi tiết sản phẩm. |
+| [resources/views/imports/details.blade.php](../resources/views/imports/details.blade.php), [exports/details.blade.php](../resources/views/exports/details.blade.php) | Bảng 5 dòng sản phẩm cố định của form phiếu. |
+| [resources/views/reports/nav.blade.php](../resources/views/reports/nav.blade.php), [reports/actions.blade.php](../resources/views/reports/actions.blade.php) | Tab chọn báo cáo; nút Xuất CSV + In. |
+| [resources/views/errors/403.blade.php](../resources/views/errors/403.blade.php) | Trang báo không đủ quyền. |
+
+**Các trang (view)**
+
+| Thư mục view | URL | Trang |
+|--------------|-----|-------|
+| `auth/` | `/login`, `/register`, `/change-password` | Đăng nhập, đăng ký, đổi mật khẩu. |
+| `dashboard.blade.php` | `/` | Tổng quan: thẻ số liệu, phiếu chờ duyệt, bảng nhập/xuất 6 tháng, tồn theo danh mục, tồn thấp, top xuất, phiếu gần đây. |
+| `stocks/` | `/stocks`, `/stocks/{product}` | Tồn kho (lọc danh mục, tìm kiếm, hàng dưới tối thiểu), thẻ kho từng sản phẩm. |
+| `imports/`, `exports/` | `/imports`, `/exports` (+ `create`, `{id}`, `{id}/edit`) | Danh sách phiếu, form 5 dòng, chi tiết phiếu + nút theo vai trò. |
+| `products/`, `categories/`, `suppliers/`, `customers/` | `/products`… | CRUD danh mục. |
+| `reports/` | `/reports`, `/reports/import-export`, `/reports/stock-card`, `/reports/top-products` | 4 báo cáo (admin, manager). |
+| `users/` | `/users` | Quản lý người dùng (admin). |
+
+### Ghi chú
+- Ẩn/hiện nút bằng `@if` trong Blade chỉ để trải nghiệm; middleware `role:` và `canEdit()` trong controller mới là chốt chặn thật.
+- Không cần build (không npm/mix).
+
+---
+
+## 2. Module Đăng nhập / Đăng ký / Đổi mật khẩu / Phân quyền
+
+### Mục đích
+Xác thực người dùng bằng session của Laravel, phân quyền theo 3 vai trò **admin** (Quản trị viên), **manager** (Quản lý kho), **staff** (Nhân viên kho), và cho admin quản lý tài khoản.
+
+### Luồng
+
+**Đăng ký**
+1. [auth/register.blade.php](../resources/views/auth/register.blade.php) gửi `POST /register` (`name`, `email`, `Phone`, `password`, `password_confirmation`).
+2. `AuthController@register` validate (email unique, mật khẩu ≥ 6 ký tự và khớp xác nhận), tạo user role **staff**, `IsActive = true`, mật khẩu `Hash::make`.
+3. `Auth::login($user)`, `session()->regenerate()` → chuyển `/`.
+
+**Đăng nhập**
+1. [auth/login.blade.php](../resources/views/auth/login.blade.php) gửi `POST /login` (có ô "Ghi nhớ đăng nhập").
+2. `AuthController@login`: `Auth::attempt()` sai → quay lại với "Email hoặc mật khẩu không đúng"; tài khoản bị khóa (`IsActive = false`) → `Auth::logout()` và báo "Tài khoản đã bị khóa".
+3. Thành công → `session()->regenerate()` (chống session fixation) → `redirect()->intended('/')`.
+
+**Đổi mật khẩu:** menu tên người dùng → `/change-password` → `PUT /change-password` → `AuthController@updatePassword` kiểm tra mật khẩu hiện tại rồi cập nhật.
+
+**Đăng xuất:** form `POST /logout` → `Auth::logout()`, `session()->invalidate()`, `regenerateToken()` → `/login`.
+
+**Phân quyền (2 lớp)**
+1. **Theo role:** route bọc `auth`, rồi nhóm `role:admin,manager` hoặc `role:admin`. Middleware [CheckRole](../app/Http/Middleware/CheckRole.php) (alias `role` trong [app/Http/Kernel.php](../app/Http/Kernel.php)) gọi `User::hasRole(...)`; không đủ quyền → `abort(403)` → [errors/403.blade.php](../resources/views/errors/403.blade.php).
+2. **Theo chủ sở hữu:** controller phiếu có `canEdit()` – phiếu phải còn nháp và staff chỉ sửa/xóa phiếu có `FK_CreatedBy` là mình; không đạt → về trang chi tiết với thông báo lỗi.
+
+**Quản lý người dùng (admin)**
+- `UserController`: danh sách (tìm theo tên/email, lọc quyền), thêm, sửa (để trống mật khẩu = giữ nguyên, checkbox Đang hoạt động), xóa.
+- Quy tắc: không tự khóa / tự đổi quyền / tự xóa chính mình; người đã lập phiếu không xóa được (khóa ngoại RESTRICT → Handler báo lỗi), khi đó dùng chức năng khóa tài khoản.
+
+### File liên quan
+
+| File | Vai trò |
+|------|---------|
+| [app/Http/Controllers/AuthController.php](../app/Http/Controllers/AuthController.php) | `showLogin/login`, `showRegister/register`, `logout`, `editPassword/updatePassword`. |
+| [app/Http/Controllers/UserController.php](../app/Http/Controllers/UserController.php) | CRUD người dùng (chỉ admin), chặn tự khóa / tự xóa mình. |
+| [app/Http/Middleware/CheckRole.php](../app/Http/Middleware/CheckRole.php) | Middleware `role:a,b` → `abort(403)`. |
+| [app/Http/Middleware/Authenticate.php](../app/Http/Middleware/Authenticate.php) | Chưa đăng nhập → chuyển `route('login')`. |
+| [app/Http/Middleware/RedirectIfAuthenticated.php](../app/Http/Middleware/RedirectIfAuthenticated.php) | Middleware `guest`: đã đăng nhập mà vào `/login` thì về `RouteServiceProvider::HOME` (`/`). |
+| [app/Models/User.php](../app/Models/User.php) | Quan hệ `role()`, hàm `hasRole(...$codes)`; ẩn `password`. |
+| [app/Models/Role.php](../app/Models/Role.php) | Bảng `Roles`, hằng `ADMIN`, `MANAGER`, `STAFF`. |
+| [database/seeders/RoleSeeder.php](../database/seeders/RoleSeeder.php), [UserSeeder.php](../database/seeders/UserSeeder.php) | 3 vai trò; tài khoản mẫu `admin@`, `manager@`, `staff@qlkho.test` (mật khẩu `password`). |
+| [resources/views/auth/*](../resources/views/auth/), [users/*](../resources/views/users/) | Giao diện đăng nhập, đăng ký, đổi mật khẩu, quản lý người dùng. |
+
+---
+
+## 3. Module Thống kê – Báo cáo
+
+### Mục đích
+Cung cấp số liệu tổng quan, tra cứu tồn kho và 4 báo cáo nghiệp vụ có thể tải CSV (mở bằng Excel) hoặc in / lưu PDF. Số liệu lấy từ `Products.Quantity` (tồn hiện tại) và `StockMovements` (thẻ kho) do [Module 5](#5-luồng-nghiệp-vụ-chính-nhập--xuất) ghi khi duyệt phiếu.
+
+### Luồng
+
+**a) Tổng quan – mọi role:** `DashboardController@index` tính và truyền vào [dashboard.blade.php](../resources/views/dashboard.blade.php):
+- `totals`: số sản phẩm, NCC, khách hàng; tổng tồn; giá trị tồn = Σ(`Quantity` × `ImportPrice`);
+- `pending`: số phiếu nhập / xuất chờ duyệt (link sang danh sách đã lọc `?status=draft`);
+- `monthly`: 6 tháng gần nhất – giá trị nhập/xuất (phiếu `approved`) và số lượng nhập/xuất (thẻ kho);
+- `stockByCategory`, `topExport` (top 5 xuất 30 ngày), `lowStock` (10 sản phẩm `MinStock > Quantity`), `recentImports`, `recentExports`.
+
+**b) Tồn kho – mọi role:** `StockController@index` (lọc `search`, `category_id`, `low=1`; tổng số lượng và giá trị theo bộ lọc), `StockController@show` thẻ kho của 1 sản phẩm có phân trang.
+
+**c) Báo cáo – admin, manager:** form lọc `method="get"`; nút **Xuất CSV** là cùng URL thêm `export=csv`.
+
+| URL | Hàm | Nội dung |
+|-----|-----|----------|
+| `/reports` | `inventory` | Tồn kho hiện tại, lọc danh mục / chỉ hàng dưới tối thiểu; tổng SL và giá trị. |
+| `/reports/import-export` | `importExport` | Nhập – Xuất – Tồn theo kỳ, tính từ `StockMovements`: tồn đầu, nhập, xuất, tồn cuối, giá trị tồn cuối. |
+| `/reports/stock-card` | `stockCard` | Thẻ kho 1 sản phẩm: tồn đầu kỳ, từng phiếu và số dư lũy kế. |
+| `/reports/top-products` | `topProducts` | Top sản phẩm nhập hoặc xuất nhiều nhất (`type`, `limit`), chỉ tính phiếu đã duyệt. |
+
+Hàm phụ: `dateRange()` (mặc định đầu tháng → hôm nay, `to ≥ from`), `csv()` (`streamDownload`, ghi BOM UTF-8 để Excel hiển thị đúng tiếng Việt, thêm dòng tổng cộng).
+
+### File liên quan
+
+| File | Vai trò |
+|------|---------|
+| [app/Http/Controllers/DashboardController.php](../app/Http/Controllers/DashboardController.php) | `index()` số liệu tổng quan, `monthly()` thống kê 6 tháng. |
+| [app/Http/Controllers/StockController.php](../app/Http/Controllers/StockController.php) | `index()` tồn kho, `show()` thẻ kho. |
+| [app/Http/Controllers/ReportController.php](../app/Http/Controllers/ReportController.php) | 4 báo cáo + `csv()`. |
+| [app/Models/StockMovement.php](../app/Models/StockMovement.php) | Thẻ kho; hằng `IMPORT`, `EXPORT`. |
+| [resources/views/dashboard.blade.php](../resources/views/dashboard.blade.php), [stocks/](../resources/views/stocks/), [reports/](../resources/views/reports/) | Giao diện. |
+| [docs/report/](report/) | Báo cáo đồ án (docx/pdf), hình và script sinh báo cáo. |
+
+---
+
+## 4. Module CRUD danh mục
+
+### Mục đích
+Quản lý dữ liệu nền dùng cho phiếu kho: **Sản phẩm**, **Danh mục**, **Nhà cung cấp**, **Khách hàng**. Mọi role được xem; chỉ admin/manager được thêm/sửa/xóa.
+
+### Luồng chung (giống `StudentController` của QLSV)
+1. **Xem:** `GET /{resource}?search=` → `index()` → `paginate(10)->withQueryString()` → view `index` (bảng + form tìm kiếm + `links()`).
+2. **Thêm:** `GET /{resource}/create` → form → `POST /{resource}` → `store()` → `$request->validate(...)` → `Model::create()` → `redirect()->route('x.index')->with('success', ...)`.
+3. **Sửa:** `GET /{resource}/{id}/edit` (route model binding) → form điền sẵn `old('Field', $model->Field)` → `PUT` → `update()` (rule unique bỏ qua chính bản ghi).
+4. **Xóa:** form `DELETE` + `confirm()` → `destroy()` kiểm tra ràng buộc, đang được dùng thì quay lại với `error`.
+5. **Chi tiết:** `GET /{resource}/{id}` → `show()` kèm dữ liệu liên quan (sản phẩm của danh mục, phiếu của NCC/KH, thẻ kho của sản phẩm).
+6. `create/store/edit/update/destroy` nằm trong nhóm `role:admin,manager` → staff vào sẽ gặp trang 403; nút Thêm/Sửa/Xóa cũng bị ẩn với staff. Lỗi validate hiện ở đầu trang (tiếng Việt), ô nhập giữ giá trị cũ.
+
+### Chi tiết từng bảng
+
+| Bảng | Controller | Model | Migration | View | Quy tắc riêng |
+|------|-----------|-------|-----------|------|---------------|
+| Danh mục | [CategoryController](../app/Http/Controllers/CategoryController.php) | [Category](../app/Models/Category.php) | [create_categories_table](../database/migrations/2026_10_28_000001_create_categories_table.php) | [categories/](../resources/views/categories/) | `Name` unique; không xóa được khi còn sản phẩm. |
+| Sản phẩm | [ProductController](../app/Http/Controllers/ProductController.php) | [Product](../app/Models/Product.php) | [create_products_table](../database/migrations/2026_10_28_000005_create_products_table.php) | [products/](../resources/views/products/) | `Code` unique; `Unit`, `ImportPrice`, `SalePrice`, `MinStock`, `FK_Category`; `Quantity` không sửa tay (chỉ đổi qua phiếu); `isLowStock()`; không xóa được khi đã phát sinh nhập/xuất. |
+| Nhà cung cấp | [SupplierController](../app/Http/Controllers/SupplierController.php) | [Supplier](../app/Models/Supplier.php) | [create_suppliers_table](../database/migrations/2026_10_28_000002_create_suppliers_table.php) | [suppliers/](../resources/views/suppliers/) | `Code` unique; không xóa được khi đã có phiếu nhập. |
+| Khách hàng | [CustomerController](../app/Http/Controllers/CustomerController.php) | [Customer](../app/Models/Customer.php) | [create_customers_table](../database/migrations/2026_10_28_000003_create_customers_table.php) | [customers/](../resources/views/customers/) | `Code` unique; không xóa được khi đã có phiếu xuất. |
+
+**Dữ liệu mẫu:** [CategorySeeder](../database/seeders/CategorySeeder.php), [ProductSeeder](../database/seeders/ProductSeeder.php), [PartnerSeeder](../database/seeders/PartnerSeeder.php) cùng các factory trong [database/factories/](../database/factories/).
+
+---
+
+## 5. Luồng nghiệp vụ chính: Nhập – Xuất
+
+### Mục đích
+Quản lý biến động hàng hóa qua 2 loại phiếu, theo quy trình **lập phiếu nháp → duyệt → cập nhật tồn kho**, đảm bảo tồn kho không bao giờ âm và mọi biến động đều được ghi vào thẻ kho.
+
+| Loại phiếu | Mã | Đối tác | Tác động khi duyệt |
+|------------|----|---------|--------------------|
+| Phiếu nhập (`ImportReceipts`) | `PN00001` | Nhà cung cấp | **+SL** vào `Products.Quantity` |
+| Phiếu xuất (`ExportReceipts`) | `PX00001` | Khách hàng | **−SL** khỏi `Products.Quantity` (kiểm tra đủ tồn) |
+
+### Mô hình dữ liệu
+- **Đầu phiếu:** `Code`, `FK_Supplier` / `FK_Customer`, `ReceiptDate`, `Status`, `FK_CreatedBy`, `FK_ApprovedBy`, `ApprovedAt`, `TotalAmount`, `Note`.
+- **Chi tiết phiếu:** `FK_Product`, `Quantity`, `Price`, `Amount`. Xóa đầu phiếu thì chi tiết bị xóa theo (cascade).
+- **`Products.Quantity`:** tồn hiện tại.
+- **`StockMovements` (thẻ kho):** `Type` (`import` / `export`), `RefType` / `RefId` / `RefCode` (phiếu gốc), `Quantity` (+ nhập, − xuất), `BalanceAfter`, `MovementDate`.
+
+![ERD phiếu](report/img/erd_phieu.png)
+
+### Trạng thái phiếu
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: Tạo phiếu (mọi role)
+    draft --> draft: Sửa (người tạo / admin / manager)
+    draft --> [*]: Xóa phiếu nháp
+    draft --> approved: Duyệt (admin, manager)<br/>cập nhật tồn + thẻ kho
+    draft --> cancelled: Hủy (admin, manager)
+    approved --> [*]
+    cancelled --> [*]
+```
+
+Chỉ phiếu `draft` mới được sửa / xóa / duyệt / hủy. Phiếu `approved` đã tác động tồn kho nên **không thể hủy hay sửa**.
+
+### Luồng 1 – Lập / sửa phiếu nháp
+1. `/imports/create` → `create()` truyền danh sách nhà cung cấp, sản phẩm, `rows = DETAIL_ROWS (5)`.
+2. Form [imports/create.blade.php](../resources/views/imports/create.blade.php) có phần đầu phiếu và bảng [details.blade.php](../resources/views/imports/details.blade.php) gồm 5 dòng `details[i][FK_Product|Quantity|Price]`. Dropdown sản phẩm ghi sẵn giá nhập (phiếu xuất ghi tồn hiện có và giá bán). Trang sửa hiện các dòng đã có + bù dòng trống (tối thiểu 5).
+3. `store()` / `update()` gọi `validated()`:
+   - bỏ các dòng chưa chọn sản phẩm (`array_filter`), `merge` lại vào request;
+   - validate: có ít nhất 1 dòng, sản phẩm không trùng (`distinct`), SL ≥ 1, đơn giá ≥ 0 hoặc để trống;
+   - đơn giá để trống → lấy `ImportPrice` (phiếu nhập) / `SalePrice` (phiếu xuất) của sản phẩm.
+4. Khi sửa/xóa kiểm tra `canEdit()`; không đạt → về trang chi tiết với lỗi.
+5. `StockService::saveImport | saveExport` trong **transaction**: phiếu mới sinh mã `nextCode()`, `Status = draft`; phiếu sửa `lockDraft()` rồi xóa chi tiết cũ, tạo lại; tính `Amount` và `TotalAmount`.
+6. `redirect()->route('imports.show', $id)->with('success', 'Tạo phiếu nhập PN00059 thành công')`.
+
+### Luồng 2 – Duyệt phiếu (admin, manager)
+
+```mermaid
+sequenceDiagram
+    actor M as Quản lý kho
+    participant B as Trình duyệt (form POST)
+    participant MW as Middleware auth, role
+    participant C as ExportReceiptController
+    participant S as StockService
+    participant DB as SQL Server
+
+    M->>B: Bấm "Duyệt phiếu" + confirm()
+    B->>MW: POST /exports/{id}/approve (_token CSRF, cookie session)
+    MW->>C: approve(request, export)
+    C->>S: approveExport(receipt, user)
+    S->>DB: BEGIN, SELECT phiếu FOR UPDATE (phải là draft)
+    loop từng dòng chi tiết
+        S->>DB: SELECT Products FOR UPDATE
+        alt tồn sau khi trừ < 0
+            S-->>C: BusinessException "không đủ tồn"
+            S->>DB: ROLLBACK
+            C-->>B: Handler quay lại trang trước kèm session error
+        else đủ tồn
+            S->>DB: UPDATE Products.Quantity, INSERT StockMovements
+        end
+    end
+    S->>DB: Status=approved, FK_ApprovedBy, ApprovedAt, COMMIT
+    C-->>B: redirect /exports/{id} kèm session success
+```
+
+`StockService::changeStock(product, delta, type, ref, date)`: khóa dòng `Products` bằng `lockForUpdate`, tính `newQuantity`; nếu < 0 → `BusinessException` (cả phiếu rollback); ngược lại cập nhật `Quantity` và ghi một dòng `StockMovements`.
+
+### Luồng 3 – Hủy / Xóa / Xem / In
+- **Hủy** (admin, manager): `POST /{imports|exports}/{id}/cancel` → `StockService::cancel()` → `Status = cancelled`.
+- **Xóa** (người tạo hoặc admin/manager): `DELETE /{imports|exports}/{id}` → `StockService::deleteDraft()`.
+- **Xem:** `show()` → [imports/show.blade.php](../resources/views/imports/show.blade.php): thông tin phiếu, bảng chi tiết, nút Sửa / Xóa (nếu `canEdit`), Duyệt / Hủy (nếu admin/manager và phiếu nháp).
+- **In:** nút "In phiếu" → `window.print()`.
+
+### File liên quan
+
+| File | Vai trò |
+|------|---------|
+| [app/Services/StockService.php](../app/Services/StockService.php) | `nextCode`, `saveImport/saveExport`, `deleteDraft`, `approveImport/approveExport`, `cancel`, `changeStock`; hằng `DRAFT/APPROVED/CANCELLED`, `STATUS_LABELS`. |
+| [app/Http/Controllers/ImportReceiptController.php](../app/Http/Controllers/ImportReceiptController.php) | `index` (lọc mã/trạng thái/ngày), `create`, `store`, `show`, `edit`, `update`, `destroy`, `approve`, `cancel`, `validated`, `canEdit`, `formData`; hằng `DETAIL_ROWS = 5`. |
+| [app/Http/Controllers/ExportReceiptController.php](../app/Http/Controllers/ExportReceiptController.php) | Phiếu xuất – cấu trúc giống phiếu nhập, đối tác là khách hàng, giá mặc định là giá bán. |
+| [app/Models/ImportReceipt.php](../app/Models/ImportReceipt.php), [ImportReceiptDetail.php](../app/Models/ImportReceiptDetail.php), [ExportReceipt.php](../app/Models/ExportReceipt.php), [ExportReceiptDetail.php](../app/Models/ExportReceiptDetail.php) | Phiếu + chi tiết; quan hệ `supplier` / `customer`, `creator`, `approver`, `details`. |
+| [app/Models/Product.php](../app/Models/Product.php), [StockMovement.php](../app/Models/StockMovement.php) | Tồn hiện tại và thẻ kho. |
+| [resources/views/imports/](../resources/views/imports/), [exports/](../resources/views/exports/) | `index`, `create`, `edit`, `show`, `details`. |
+| [database/seeders/ReceiptSeeder.php](../database/seeders/ReceiptSeeder.php) | Mô phỏng 6 tháng nhập/xuất qua chính `StockService`, kèm phiếu nháp và phiếu hủy. |
+| [tests/Feature/WebFlowTest.php](../tests/Feature/WebFlowTest.php) | Test: đăng nhập, tài khoản khóa, phân quyền 403, nhập → duyệt → cộng tồn, xuất quá tồn bị từ chối, staff không sửa phiếu người khác, không xóa danh mục còn sản phẩm, mọi trang render được, tải CSV. |
+
+![Trạng thái phiếu](report/img/state_phieu.png)
+![Tuần tự duyệt phiếu xuất](report/img/seq_duyet_phieu_xuat.png)
+
+---
+
+## Phụ lục – Danh sách route (`routes/web.php`)
+
+| Method | URL | Quyền | Controller@hàm |
+|--------|-----|-------|----------------|
+| GET, POST | `/login`, `/register` | khách (`guest`) | AuthController@showLogin/login, showRegister/register |
+| POST | `/logout` | đã đăng nhập | AuthController@logout |
+| GET, PUT | `/change-password` | đã đăng nhập | AuthController@editPassword/updatePassword |
+| GET | `/` | đã đăng nhập | DashboardController@index |
+| GET | `/{categories,suppliers,customers,products}` và `/{id}` | đã đăng nhập | index / show |
+| GET, POST, PUT, DELETE | `/{categories,suppliers,customers,products}/create`, `/{id}/edit`… | admin, manager | create / store / edit / update / destroy |
+| GET | `/stocks`, `/stocks/{product}` | đã đăng nhập | StockController@index / show |
+| GET, POST, PUT, DELETE | `/{imports,exports}` (resource) | đã đăng nhập (sửa/xóa: người tạo hoặc admin/manager) | index / create / store / show / edit / update / destroy |
+| POST | `/{imports,exports}/{id}/approve`, `/cancel` | admin, manager | approve / cancel |
+| GET | `/reports`, `/reports/{import-export,stock-card,top-products}` (`?export=csv`) | admin, manager | ReportController |
+| GET, POST, PUT, DELETE | `/users` (resource) | admin | UserController |
+
+Tổng cộng 67 route (`php artisan route:list --except-vendor`).
