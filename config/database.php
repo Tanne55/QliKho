@@ -92,6 +92,8 @@ return [
             // DB_USERNAME để trống = Windows Authentication.
             // ODBC Driver 18 bật mã hóa mặc định, SQL Server cài local dùng chứng chỉ tự ký.
             'trust_server_certificate' => env('DB_TRUST_SERVER_CERTIFICATE', false),
+            // Request chết khi chưa REVERT sẽ trả kết nối còn mạo danh về pool, request sau lỗi 596
+            'pooling' => false,
         ],
 
     ],

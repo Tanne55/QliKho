@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Database\DbSecurity;
 use App\Database\SqlObjectLoader;
 use Illuminate\Console\Command;
 
@@ -20,11 +21,8 @@ class DbObjectsCommand extends Command
         }
         $this->info("Đã nạp " . count($names) . " đối tượng.");
 
-        $security = "App\\Database\\DbSecurity";
-        if (class_exists($security)) {
-            $security::apply();
-            $this->info("Đã cấp quyền.");
-        }
+        DbSecurity::apply();
+        $this->info("Đã cấp quyền.");
 
         return self::SUCCESS;
     }
