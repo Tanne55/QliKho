@@ -134,6 +134,68 @@ class Tv2ImportObjectsTest extends TestCase
         $this->assertBusinessError('Phiếu không tồn tại', fn () => $this->service->saveImport($this->data([[$this->b->Id, 1, 1]]), $this->staff, $gone));
     }
 
+    public function test_sp_import_save_checks_creator_and_role() : void
+    {
+        $receipt = $this->service->saveImport($this->data([[$this->a->Id, 10, 1000]], 'Bản gốc'), $this->staff);
+        $other = User::factory()->role(Role::STAFF)->create();
+        $change = $this->data([[$this->b->Id, 1, 1]], 'Bị sửa');
+
+        $this->assertBusinessError('Bạn chỉ được sửa phiếu nháp do mình tạo', fn () => $this->service->saveImport($change, $other, $receipt));
+        $this->assertBusinessError('Bạn chỉ được sửa phiếu nháp do mình tạo', fn () => $this->service->saveImport($change, new User, $receipt));
+        $this->assertSame('Bản gốc', $receipt->fresh()->Note);
+        $this->assertEquals([$this->a->Id], $receipt->details()->pluck('FK_Product')->all());
+
+        // Quản lý sửa được phiếu của người khác, người lập sửa được phiếu của mình
+        $this->assertSame('Bị sửa', $this->service->saveImport($change, $this->manager, $receipt)->Note);
+        $this->assertSame('Bị sửa', $this->service->saveImport($change, $this->staff, $receipt)->Note);
+
+        // Tạo mới: tài khoản phải còn hoạt động và có vai trò
+        $other->update(['IsActive' => false]);
+        $noRole = User::factory()->create();
+        foreach ([$other, $noRole, new User] as $user) {
+            $this->assertBusinessError('Bạn không có quyền lập phiếu', fn () => $this->service->saveImport($change, $user));
+        }
+        $this->assertSame(1, ImportReceipt::count());
+    }
+
+    public function test_sp_import_save_checks_lines() : void
+    {
+        $receipt = $this->service->saveImport($this->data([[$this->a->Id, 10, 1000]]), $this->staff);
+        $invalid = 'Số lượng phải lớn hơn 0 và đơn giá không được âm';
+        $cases = [
+            [$invalid, [[$this->a->Id, -100, 1000]]],
+            [$invalid, [[$this->a->Id, 0, 1000]]],
+            [$invalid, [[$this->a->Id, 1, '-0.01']]],
+            // Một dòng sai là hủy cả phiếu
+            [$invalid, [[$this->a->Id, 1, 1000], [$this->b->Id, -1, -1000]]],
+            ['Phiếu phải có ít nhất 1 sản phẩm', []],
+        ];
+
+        foreach ($cases as [$message, $lines]) {
+            $this->assertBusinessError($message, fn () => $this->service->saveImport($this->data($lines), $this->staff));
+            $this->assertBusinessError($message, fn () => $this->service->saveImport($this->data($lines), $this->staff, $receipt));
+        }
+
+        $this->assertSame(1, ImportReceipt::count());
+        $this->assertSame([10], $receipt->details()->pluck('Quantity')->map(fn ($q) => (int) $q)->all());
+        $this->assertEquals(10000, $receipt->fresh()->TotalAmount);
+
+        // Đơn giá 0 (hàng tặng) hợp lệ
+        $this->assertEquals(0, $this->service->saveImport($this->data([[$this->a->Id, 1, 0]]), $this->staff)->TotalAmount);
+    }
+
+    public function test_web_validates_lines_before_procedure() : void
+    {
+        $post = fn (array $details) => $this->actingAs($this->staff)->post('/imports', [
+            'FK_Supplier' => $this->supplier->Id, 'ReceiptDate' => now()->toDateString(), 'details' => $details,
+        ])->assertSessionMissing('error');
+
+        $post([])->assertSessionHasErrors(['details' => 'Phiếu phải có ít nhất 1 sản phẩm']);
+        $post([['FK_Product' => $this->a->Id, 'Quantity' => 0, 'Price' => -1]])
+            ->assertSessionHasErrors(['details.0.Quantity', 'details.0.Price']);
+        $this->assertSame(0, ImportReceipt::count());
+    }
+
     public function test_trigger_blocks_editing_approved() : void
     {
         $receipt = $this->approved();
