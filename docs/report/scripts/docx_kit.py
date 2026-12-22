@@ -239,6 +239,8 @@ class Kit:
             cells = t.add_row().cells
             for i, v in enumerate(row):
                 cell_text(cells[i], v, size=size, align=WD_ALIGN_PARAGRAPH.CENTER if i in center_cols else None)
+        for row in t.rows:  # một dòng không bị cắt đôi ở cuối trang (khung mã SQL thì được ngắt)
+            row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
         for i, w in enumerate(widths):
             t.columns[i].width = Cm(w)  # gridCol: Word dùng giá trị này khi autofit tắt
             for row in t.rows:

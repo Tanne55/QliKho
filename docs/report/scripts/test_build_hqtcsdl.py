@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from docx import Document
+from docx.oxml.ns import qn
 
 import build_hqtcsdl
 
@@ -249,6 +250,16 @@ class OtherTests(BuildCase):
         code, log = self.run_build()
         self.assertEqual(code, 1)
         self.assertIn("1-1.md:3", log)
+
+    def test_table_rows_do_not_split_but_sql_listing_does(self):
+        self.write("database/sql/tv1/a.sql", "SELECT 1;\nSELECT 2;\n")
+        self.md("| a | b |\n|---|---|\n| 1 | 2 |\n\n{{sql:tv1/a}}\n")
+        doc = self.build()
+        listing = next(t for t in doc.tables if len(t.columns) == 1 and "SELECT 2;" in t.cell(0, 0).text)
+        table = next(t for t in doc.tables if t.cell(0, 0).text == "a")
+        cant_split = lambda row: row._tr.find(f"{qn('w:trPr')}/{qn('w:cantSplit')}") is not None
+        self.assertEqual([cant_split(r) for r in table.rows], [True, True])
+        self.assertEqual([cant_split(r) for r in listing.rows], [False])
 
     def test_empty_content_file_is_skipped(self):
         self.md("")
