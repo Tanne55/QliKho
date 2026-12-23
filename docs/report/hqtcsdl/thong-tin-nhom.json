@@ -1,30 +1,30 @@
 {
-    "ma_nhom": "",
-    "ma_lop": "",
+    "ma_nhom": "11",
+    "ma_lop": "66HTTT1",
     "thanh_vien": [
         {
-            "ma_sv": "",
-            "ho_ten": "",
+            "ma_sv": "2451160825",
+            "ho_ten": "Nguyễn Duy Tân",
             "phan_viec": "Nhóm trưởng; Danh mục, Sản phẩm; báo cáo 1.1, 1.2.1.2; biên tập 3.1, 3.6"
         },
         {
-            "ma_sv": "",
-            "ho_ten": "",
+            "ma_sv": "2451160819",
+            "ho_ten": "Nguyễn Hữu Quyết",
             "phan_viec": "Phiếu nhập; báo cáo 1.2.1.1; biên tập 3.2"
         },
         {
-            "ma_sv": "",
-            "ho_ten": "",
+            "ma_sv": "2451160823",
+            "ho_ten": "Nguyễn Hữu Hồng Sơn",
             "phan_viec": "Phiếu xuất; công cụ ghép báo cáo; báo cáo 1.2.1.3; biên tập 3.5"
         },
         {
-            "ma_sv": "",
-            "ho_ten": "",
+            "ma_sv": "2451160846",
+            "ho_ten": "Cao Thanh Tùng",
             "phan_viec": "Tồn kho, Báo cáo; báo cáo 1.2.1.4; biên tập 3.3"
         },
         {
-            "ma_sv": "",
-            "ho_ten": "",
+            "ma_sv": "2451160780",
+            "ho_ten": "Nguyễn Huy Hoàng",
             "phan_viec": "Người dùng, Phân quyền; báo cáo Chương 2; biên tập 3.4"
         }
     ]
