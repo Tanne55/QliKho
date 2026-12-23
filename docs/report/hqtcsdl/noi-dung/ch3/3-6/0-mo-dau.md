@@ -15,30 +15,30 @@ Bảng dưới đây liệt kê nơi dùng của từng đối tượng. Dòng n
 
 | Đối tượng | Người làm | Màn hình | Controller@hàm |
 |---|---|---|---|
-| `vw_product_list` | TV1 | Sản phẩm, Tồn kho, Tổng quan, Báo cáo tồn kho | `ProductController@index`, `StockController@index`, `DashboardController@index`, `ReportController@inventory` |
-| `fn_stock_status` | TV1 | Như dòng trên | Qua `vw_product_list` |
-| `sp_product_save` | TV1 | Thêm, sửa sản phẩm | `ProductController@store`, `ProductController@update` |
-| `trg_products_delete` | TV1 | Xóa sản phẩm | Chạy khi `ProductController@destroy` |
-| `tx_category_merge` | TV1 | Chi tiết danh mục, phần Gộp danh mục | `CategoryController@merge` |
-| `vw_import_receipts` | TV2 | Danh sách phiếu nhập | `ImportReceiptController@index` |
-| `fn_next_receipt_code` | TV2 | Tạo phiếu nhập, phiếu xuất, kiểm kê | Qua `sp_import_save`, `sp_export_save`, `tx_stock_adjust` |
-| `sp_import_save` | TV2 | Tạo, sửa phiếu nhập | `ImportReceiptController@store`, `ImportReceiptController@update` |
-| `trg_import_receipts_update` | TV2 | Tạo, sửa, duyệt, hủy phiếu nhập | Chạy khi `ImportReceiptController@store`, `@update`, `@approve`, `@cancel` |
-| `tx_import_approve` | TV2 | Chi tiết phiếu nhập, nút Duyệt phiếu | `ImportReceiptController@approve` |
-| `vw_export_receipts` | TV3 | Danh sách phiếu xuất | `ExportReceiptController@index` |
-| `fn_export_shortage_count` | TV3 | Chi tiết phiếu xuất, dòng cảnh báo thiếu tồn | `ExportReceiptController@show`; qua `tx_export_approve` |
-| `sp_export_save` | TV3 | Tạo, sửa phiếu xuất | `ExportReceiptController@store`, `ExportReceiptController@update` |
-| `trg_export_receipts_update` | TV3 | Tạo, sửa, duyệt, hủy phiếu xuất | Chạy khi `ExportReceiptController@store`, `@update`, `@approve`, `@cancel` |
-| `tx_export_approve` | TV3 | Chi tiết phiếu xuất, nút Duyệt phiếu | `ExportReceiptController@approve` |
-| `vw_monthly_import_export` | TV4 | Tổng quan, nhập xuất theo tháng | `DashboardController@index` |
-| `fn_opening_stock` | TV4 | Báo cáo Thẻ kho, Nhập - Xuất - Tồn | `ReportController@stockCard`; qua `sp_report_import_export` |
-| `sp_report_import_export` | TV4 | Báo cáo Nhập - Xuất - Tồn | `ReportController@importExport` |
-| `trg_products_update` | TV4 | Duyệt phiếu, kiểm kê, sửa sản phẩm, gộp danh mục | Chạy khi `ImportReceiptController@approve`, `ExportReceiptController@approve`, `StockController@adjust`, `ProductController@update`, `CategoryController@merge` |
-| `tx_stock_adjust` | TV4 | Thẻ kho của sản phẩm, nút Kiểm kê | `StockController@adjust` |
-| `vw_user_accounts` | TV5 | Danh sách người dùng | `UserController@index` |
-| `fn_user_has_role` | TV5 | Lưu, duyệt, hủy, xóa phiếu; kiểm kê; quản lý người dùng | Qua `sp_import_save`, `sp_export_save`, `tx_import_approve`, `tx_export_approve`, `sp_receipt_cancel`, `sp_receipt_delete_draft`, `tx_stock_adjust`, `sp_user_save`, `tx_user_remove` |
-| `sp_user_save` | TV5 | Thêm, sửa người dùng | `UserController@store`, `UserController@update` |
-| `trg_users_audit` | TV5 | Sửa, khóa người dùng; đổi mật khẩu; xem ở Nhật ký | Chạy khi `UserController@update`, `UserController@destroy`, `AuthController@updatePassword` |
-| `tx_user_remove` | TV5 | Danh sách người dùng, nút Xóa | `UserController@destroy` |
+| `vw_product_list` | tên TV1 | Sản phẩm, Tồn kho, Tổng quan, Báo cáo tồn kho | `ProductController@index`, `StockController@index`, `DashboardController@index`, `ReportController@inventory` |
+| `fn_stock_status` | tên TV1 | Như dòng trên | Qua `vw_product_list` |
+| `sp_product_save` | tên TV1 | Thêm, sửa sản phẩm | `ProductController@store`, `ProductController@update` |
+| `trg_products_delete` | tên TV1 | Xóa sản phẩm | Chạy khi `ProductController@destroy` |
+| `tx_category_merge` | tên TV1 | Chi tiết danh mục, phần Gộp danh mục | `CategoryController@merge` |
+| `vw_import_receipts` | tên TV2 | Danh sách phiếu nhập | `ImportReceiptController@index` |
+| `fn_next_receipt_code` | tên TV2 | Tạo phiếu nhập, phiếu xuất, kiểm kê | Qua `sp_import_save`, `sp_export_save`, `tx_stock_adjust` |
+| `sp_import_save` | tên TV2 | Tạo, sửa phiếu nhập | `ImportReceiptController@store`, `ImportReceiptController@update` |
+| `trg_import_receipts_update` | tên TV2 | Tạo, sửa, duyệt, hủy phiếu nhập | Chạy khi `ImportReceiptController@store`, `@update`, `@approve`, `@cancel` |
+| `tx_import_approve` | tên TV2 | Chi tiết phiếu nhập, nút Duyệt phiếu | `ImportReceiptController@approve` |
+| `vw_export_receipts` | tên TV3 | Danh sách phiếu xuất | `ExportReceiptController@index` |
+| `fn_export_shortage_count` | tên TV3 | Chi tiết phiếu xuất, dòng cảnh báo thiếu tồn | `ExportReceiptController@show`; qua `tx_export_approve` |
+| `sp_export_save` | tên TV3 | Tạo, sửa phiếu xuất | `ExportReceiptController@store`, `ExportReceiptController@update` |
+| `trg_export_receipts_update` | tên TV3 | Tạo, sửa, duyệt, hủy phiếu xuất | Chạy khi `ExportReceiptController@store`, `@update`, `@approve`, `@cancel` |
+| `tx_export_approve` | tên TV3 | Chi tiết phiếu xuất, nút Duyệt phiếu | `ExportReceiptController@approve` |
+| `vw_monthly_import_export` | tên TV4 | Tổng quan, nhập xuất theo tháng | `DashboardController@index` |
+| `fn_opening_stock` | tên TV4 | Báo cáo Thẻ kho, Nhập - Xuất - Tồn | `ReportController@stockCard`; qua `sp_report_import_export` |
+| `sp_report_import_export` | tên TV4 | Báo cáo Nhập - Xuất - Tồn | `ReportController@importExport` |
+| `trg_products_update` | tên TV4 | Duyệt phiếu, kiểm kê, sửa sản phẩm, gộp danh mục | Chạy khi `ImportReceiptController@approve`, `ExportReceiptController@approve`, `StockController@adjust`, `ProductController@update`, `CategoryController@merge` |
+| `tx_stock_adjust` | tên TV4 | Thẻ kho của sản phẩm, nút Kiểm kê | `StockController@adjust` |
+| `vw_user_accounts` | tên TV5 | Danh sách người dùng | `UserController@index` |
+| `fn_user_has_role` | tên TV5 | Lưu, duyệt, hủy, xóa phiếu; kiểm kê; quản lý người dùng | Qua `sp_import_save`, `sp_export_save`, `tx_import_approve`, `tx_export_approve`, `sp_receipt_cancel`, `sp_receipt_delete_draft`, `tx_stock_adjust`, `sp_user_save`, `tx_user_remove` |
+| `sp_user_save` | tên TV5 | Thêm, sửa người dùng | `UserController@store`, `UserController@update` |
+| `trg_users_audit` | tên TV5 | Sửa, khóa người dùng; đổi mật khẩu; xem ở Nhật ký | Chạy khi `UserController@update`, `UserController@destroy`, `AuthController@updatePassword` |
+| `tx_user_remove` | tên TV5 | Danh sách người dùng, nút Xóa | `UserController@destroy` |
 
 Các mục sau đi theo một luồng thao tác của từng phần. Ảnh chụp từ ứng dụng thật, chạy trên cơ sở dữ liệu riêng đã nêu ở mục 3.4. Dữ liệu mẫu là ngẫu nhiên và được nạp lại trước khi chụp, nên số tồn, mã phiếu và họ tên khác với ví dụ ở mục 3.4 và 3.5.

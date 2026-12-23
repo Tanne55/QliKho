@@ -340,7 +340,8 @@ def fit_table(rows, number, name, warnings):
     return rows, widths, fitting
 
 
-def render(kit, blocks, root, name, missing, warnings):
+def render(kit, blocks, root, name, missing, warnings, members):
+    """members: thay ô bảng chỉ ghi "TV1" bằng họ tên, "tên TV1" bằng tên gọi."""
     for index, block in enumerate(blocks):
         kind, number = block[0], block[1]
         try:
@@ -359,7 +360,8 @@ def render(kit, blocks, root, name, missing, warnings):
             elif kind == "fence":
                 kit.code(block[2])
             elif kind == "table":
-                (header, *rows), widths, fitting = fit_table(block[2], number, name, warnings)
+                (header, *rows), widths, fitting = fit_table(
+                    [[members.get(cell, cell) for cell in row] for row in block[2]], number, name, warnings)
                 table = kit.table(header, rows, widths)
                 for r, i in fitting:
                     keep_hyphens(table.rows[r].cells[i])
@@ -422,6 +424,8 @@ def build(root, out_dir, de_cuong=False, nop=False):
     kit.header_footer(section, f"BTL {COURSE} – Quản lý kho hàng",
                       f"Nhóm {group['ma_nhom']}" if codes else "BẢN NHÁP")
     cover(kit, group, title)
+    members = {f"TV{i}": m["ho_ten"] for i, m in enumerate(group["thanh_vien"], 1) if m["ho_ten"]}
+    members.update({f"tên {k}": v.split()[-1] for k, v in list(members.items())})  # cột hẹp chỉ ghi tên
 
     heading = kit.para(align=WD_ALIGN_PARAGRAPH.CENTER)
     heading.paragraph_format.page_break_before = True
@@ -436,7 +440,7 @@ def build(root, out_dir, de_cuong=False, nop=False):
             missing.append(name)
             kit.missing(name)
         else:
-            render(kit, blocks, root, name, missing, warnings)
+            render(kit, blocks, root, name, missing, warnings, members)
 
     missing = list(dict.fromkeys(missing))
     if nop and missing:

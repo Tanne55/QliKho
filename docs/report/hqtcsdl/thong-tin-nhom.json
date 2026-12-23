@@ -5,27 +5,27 @@
         {
             "ma_sv": "2451160825",
             "ho_ten": "Nguyễn Duy Tân",
-            "phan_viec": "Nhóm trưởng; Danh mục, Sản phẩm; báo cáo 1.1, 1.2.1.2; biên tập 3.1, 3.6"
+            "phan_viec": "Nhóm trưởng; backend, CSDL; Danh mục, Sản phẩm; báo cáo 1.1, 1.2.1.2; biên tập 3.1, 3.6"
         },
         {
             "ma_sv": "2451160819",
             "ho_ten": "Nguyễn Hữu Quyết",
-            "phan_viec": "Phiếu nhập; báo cáo 1.2.1.1; biên tập 3.2"
+            "phan_viec": "Frontend, UI/UX; Phiếu nhập; báo cáo 1.2.1.1; biên tập 3.2"
         },
         {
             "ma_sv": "2451160823",
             "ho_ten": "Nguyễn Hữu Hồng Sơn",
-            "phan_viec": "Phiếu xuất; công cụ ghép báo cáo; báo cáo 1.2.1.3; biên tập 3.5"
+            "phan_viec": "Kiểm thử, tài liệu; Phiếu xuất; báo cáo 1.2.1.3; biên tập 3.5"
         },
         {
             "ma_sv": "2451160846",
             "ho_ten": "Cao Thanh Tùng",
-            "phan_viec": "Tồn kho, Báo cáo; báo cáo 1.2.1.4; biên tập 3.3"
+            "phan_viec": "Triển khai, vận hành; Tồn kho, Báo cáo; báo cáo 1.2.1.4; biên tập 3.3"
         },
         {
             "ma_sv": "2451160780",
             "ho_ten": "Nguyễn Huy Hoàng",
-            "phan_viec": "Người dùng, Phân quyền; báo cáo Chương 2; biên tập 3.4"
+            "phan_viec": "Kiểm tra bảo mật; Người dùng, Phân quyền; báo cáo Chương 2; biên tập 3.4"
         }
     ]
 }

@@ -63,35 +63,35 @@ Cả 4 database role, kể cả `r_qlkho_admin`, bị cấm (`DENY`) `INSERT`, `
 
 ## 5. Danh sách 25 đối tượng cơ sở dữ liệu
 
-Mỗi thành viên làm 5 đối tượng: 1 view, 1 procedure, 1 function, 1 trigger và 1 giao tác. Giao tác (tên bắt đầu bằng `tx_`) là procedure thực hiện một nghiệp vụ gồm nhiều thao tác phải cùng thành công hoặc cùng hủy; ví dụ duyệt phiếu xuất vừa trừ tồn, vừa ghi thẻ kho, vừa đổi trạng thái phiếu. Một số procedure `sp_` cũng dùng `BEGIN TRAN`, nhưng chỉ để lưu, hủy hoặc xóa phiếu nháp, chưa ảnh hưởng tồn kho. Cột TV là số thứ tự thành viên.
+Mỗi thành viên làm 5 đối tượng: 1 view, 1 procedure, 1 function, 1 trigger và 1 giao tác. Giao tác (tên bắt đầu bằng `tx_`) là procedure thực hiện một nghiệp vụ gồm nhiều thao tác phải cùng thành công hoặc cùng hủy; ví dụ duyệt phiếu xuất vừa trừ tồn, vừa ghi thẻ kho, vừa đổi trạng thái phiếu. Một số procedure `sp_` cũng dùng `BEGIN TRAN`, nhưng chỉ để lưu, hủy hoặc xóa phiếu nháp, chưa ảnh hưởng tồn kho.
 
-| TV | Loại đối tượng | Tên đối tượng | Mục đích |
+| Người làm | Loại đối tượng | Tên đối tượng | Mục đích |
 |---|---|---|---|
-| 1 | View | `vw_product_list` | Sản phẩm, danh mục, trạng thái tồn |
-| 1 | Procedure | `sp_product_save` | Thêm, sửa sản phẩm, kiểm tra dữ liệu |
-| 1 | Function | `fn_stock_status` | Xếp loại: hết hàng, sắp hết, đủ |
-| 1 | Trigger | `trg_products_delete` | Không xóa sản phẩm có phiếu, thẻ kho |
-| 1 | Giao tác | `tx_category_merge` | Gộp hai danh mục sản phẩm |
-| 2 | View | `vw_import_receipts` | Danh sách phiếu nhập kèm tên |
-| 2 | Procedure | `sp_import_save` | Lưu phiếu nhập nháp và chi tiết |
-| 2 | Function | `fn_next_receipt_code` | Sinh mã phiếu kế tiếp |
-| 2 | Trigger | `trg_import_receipts_update` | Chặn sửa phiếu nhập đã duyệt, đã hủy |
-| 2 | Giao tác | `tx_import_approve` | Duyệt phiếu nhập, cộng tồn kho |
-| 3 | View | `vw_export_receipts` | Danh sách phiếu xuất kèm tên |
-| 3 | Procedure | `sp_export_save` | Lưu phiếu xuất nháp và chi tiết |
-| 3 | Function | `fn_export_shortage_count` | Đếm số dòng phiếu xuất thiếu tồn |
-| 3 | Trigger | `trg_export_receipts_update` | Chặn sửa phiếu xuất đã duyệt, đã hủy |
-| 3 | Giao tác | `tx_export_approve` | Duyệt phiếu xuất, trừ tồn kho |
-| 4 | View | `vw_monthly_import_export` | Tổng nhập, xuất theo tháng |
-| 4 | Procedure | `sp_report_import_export` | Báo cáo Nhập – Xuất – Tồn theo kỳ |
-| 4 | Function | `fn_opening_stock` | Tính tồn đầu của một ngày |
-| 4 | Trigger | `trg_products_update` | Không cho tồn kho bị âm |
-| 4 | Giao tác | `tx_stock_adjust` | Kiểm kê, chỉnh tồn, ghi thẻ kho |
-| 5 | View | `vw_user_accounts` | Danh sách tài khoản, ẩn mật khẩu |
-| 5 | Procedure | `sp_user_save` | Thêm, sửa tài khoản |
-| 5 | Function | `fn_user_has_role` | Kiểm tra vai trò của tài khoản |
-| 5 | Trigger | `trg_users_audit` | Nhật ký đổi vai trò, khóa, mật khẩu |
-| 5 | Giao tác | `tx_user_remove` | Xóa hoặc khóa tài khoản |
+| tên TV1 | View | `vw_product_list` | Sản phẩm, danh mục, trạng thái tồn |
+| tên TV1 | Procedure | `sp_product_save` | Thêm, sửa sản phẩm, kiểm tra dữ liệu |
+| tên TV1 | Function | `fn_stock_status` | Xếp loại: hết hàng, sắp hết, đủ |
+| tên TV1 | Trigger | `trg_products_delete` | Không xóa sản phẩm đã có phiếu |
+| tên TV1 | Giao tác | `tx_category_merge` | Gộp hai danh mục sản phẩm |
+| tên TV2 | View | `vw_import_receipts` | Danh sách phiếu nhập kèm tên |
+| tên TV2 | Procedure | `sp_import_save` | Lưu phiếu nhập nháp và chi tiết |
+| tên TV2 | Function | `fn_next_receipt_code` | Sinh mã phiếu kế tiếp |
+| tên TV2 | Trigger | `trg_import_receipts_update` | Chặn sửa phiếu nhập đã duyệt, hủy |
+| tên TV2 | Giao tác | `tx_import_approve` | Duyệt phiếu nhập, cộng tồn kho |
+| tên TV3 | View | `vw_export_receipts` | Danh sách phiếu xuất kèm tên |
+| tên TV3 | Procedure | `sp_export_save` | Lưu phiếu xuất nháp và chi tiết |
+| tên TV3 | Function | `fn_export_shortage_count` | Đếm số dòng phiếu xuất thiếu tồn |
+| tên TV3 | Trigger | `trg_export_receipts_update` | Chặn sửa phiếu xuất đã duyệt, hủy |
+| tên TV3 | Giao tác | `tx_export_approve` | Duyệt phiếu xuất, trừ tồn kho |
+| tên TV4 | View | `vw_monthly_import_export` | Tổng nhập, xuất theo tháng |
+| tên TV4 | Procedure | `sp_report_import_export` | Báo cáo Nhập – Xuất – Tồn theo kỳ |
+| tên TV4 | Function | `fn_opening_stock` | Tính tồn đầu của một ngày |
+| tên TV4 | Trigger | `trg_products_update` | Không cho tồn kho bị âm |
+| tên TV4 | Giao tác | `tx_stock_adjust` | Kiểm kê, chỉnh tồn, ghi thẻ kho |
+| tên TV5 | View | `vw_user_accounts` | Danh sách tài khoản, ẩn mật khẩu |
+| tên TV5 | Procedure | `sp_user_save` | Thêm, sửa tài khoản |
+| tên TV5 | Function | `fn_user_has_role` | Kiểm tra vai trò của tài khoản |
+| tên TV5 | Trigger | `trg_users_audit` | Nhật ký đổi vai trò, khóa, mật khẩu |
+| tên TV5 | Giao tác | `tx_user_remove` | Xóa hoặc khóa tài khoản |
 
 Ngoài 25 đối tượng trên, nhóm viết thêm 3 procedure dùng chung: `sp_receipt_cancel` (hủy phiếu nháp), `sp_receipt_delete_draft` (xóa phiếu nháp) và `sp_user_register` (đăng ký tài khoản).
 
@@ -103,11 +103,11 @@ Báo cáo gồm 3 chương. Chương 1, Tóm tắt phân tích và thiết kế 
 
 | Thành viên | Mảng phụ trách | Việc chung | Phần báo cáo |
 |---|---|---|---|
-| Thành viên 1 (nhóm trưởng) | Danh mục, Sản phẩm | Quản lý mã nguồn, gộp code, đóng gói | 1.1, 1.2.1.2; biên tập 3.1, 3.6 |
-| Thành viên 2 | Phiếu nhập | Kiểm thử kịch bản demo | 1.2.1.1; biên tập 3.2 |
-| Thành viên 3 | Phiếu xuất | Công cụ ghép và dàn trang báo cáo | 1.2.1.3; biên tập 3.5 |
-| Thành viên 4 | Tồn kho, Báo cáo | Xuất script cơ sở dữ liệu và đối tượng | 1.2.1.4; biên tập 3.3 |
-| Thành viên 5 | Người dùng, Phân quyền | Kiểm tra bảo mật lần cuối | Chương 2; biên tập 3.4 |
+| TV1 | Danh mục, Sản phẩm | Nhóm trưởng; backend, CSDL; quản lý mã nguồn, đóng gói | 1.1, 1.2.1.2; biên tập 3.1, 3.6 |
+| TV2 | Phiếu nhập | Frontend, UI/UX | 1.2.1.1; biên tập 3.2 |
+| TV3 | Phiếu xuất | Kiểm thử, tài liệu; dàn trang báo cáo | 1.2.1.3; biên tập 3.5 |
+| TV4 | Tồn kho, Báo cáo | Triển khai, vận hành; xuất script cơ sở dữ liệu | 1.2.1.4; biên tập 3.3 |
+| TV5 | Người dùng, Phân quyền | Kiểm tra bảo mật lần cuối | Chương 2; biên tập 3.4 |
 
 Ở mục 3.1 đến 3.6, mỗi người tự viết phần đối tượng và luồng ứng dụng của mình. Các đợt thực hiện theo thứ tự sau; ngày cụ thể của đợt 1 đến đợt 5 sẽ được chốt khi có hạn nộp bài.
 
@@ -118,7 +118,7 @@ Báo cáo gồm 3 chương. Chương 1, Tóm tắt phân tích và thiết kế 
 | 2. Đối tượng | 5 người viết song song, nối vào web | 25 đối tượng chạy, kiểm thử đạt |
 | 3. Phân quyền | Cài database role; phân tích, thiết kế | Mỗi vai trò chỉ làm đúng việc mình |
 | 4. Báo cáo | Viết 3 chương, chụp minh họa | Báo cáo đủ nội dung |
-| 5. Nộp bài | Đóng gói mã nguồn, script, báo cáo Word và PDF | Gói nộp chạy được trên máy sạch |
+| 5. Nộp bài | Đóng gói mã nguồn, script, báo cáo | Gói nộp chạy được trên máy sạch |
 
 ## Câu hỏi xin ý kiến giảng viên
 

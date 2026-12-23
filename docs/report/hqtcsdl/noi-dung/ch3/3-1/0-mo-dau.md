@@ -25,4 +25,6 @@ Nhóm dùng view khi nhiều màn hình cần cùng một phép nối bảng ho�
 | `vw_monthly_import_export` | TV4 | Tổng giá trị và số lượng nhập, xuất theo tháng |
 | `vw_user_accounts` | TV5 | Danh sách tài khoản kèm vai trò và số phiếu đã lập, không có cột mật khẩu |
 
+Mã lệnh của mỗi người nằm trong một thư mục riêng, từ `tv1` đến `tv5`, đánh số theo thứ tự thành viên ở trang bìa.
+
 Các ví dụ ở mục 3.1 đến 3.3 được chạy lần lượt theo thứ tự trình bày trên cơ sở dữ liệu `QLKho2_bc2`, một bản nạp dữ liệu mẫu mới bằng `php artisan migrate --seed` ngày 22/12/2026. Dữ liệu mẫu được sinh ngẫu nhiên, nên nạp lại sẽ cho tên và số liệu khác.

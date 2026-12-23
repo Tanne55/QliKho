@@ -250,6 +250,15 @@ class OtherTests(BuildCase):
         self.assertIs(keep["Chạy lệnh:"], True)
         self.assertIsNone(keep["Câu thường:"])
 
+    def test_member_labels_in_tables_become_names(self):
+        self.md("| Đối tượng | Người làm |\n|---|---|\n| a | TV2 |\n| TV2 và TV3 | TV6 |\n| b | tên TV2 |\n\nCâu có TV2.\n")
+        table = self.build().tables[-1]
+        self.assertEqual([[c.text for c in r.cells] for r in table.rows[1:]],
+                         [["a", "Người 2"], ["TV2 và TV3", "TV6"], ["b", "2"]])
+        self.info(ma_nhom="N01", ma_lop="K66A",
+                  thanh_vien=[{"ma_sv": "", "ho_ten": "", "phan_viec": "x"}] * 5)
+        self.assertEqual(self.build().tables[-1].cell(1, 1).text, "TV2")
+
     def test_text_that_looks_like_syntax_is_accepted(self):
         self.md("-5 là số âm\n\n-1,5 cũng vậy\n\nnếu a<b và c>d thì `x`\n\n"
                 "| Biểu thức | Nghĩa |\n|---|---|\n| `a | b` | phép `|` |\n")
